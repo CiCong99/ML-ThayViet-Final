@@ -1,0 +1,6422 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DKT — Hệ thống Gợi ý Bài tập</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --bg:     #070b14;
+  --bg2:    #0c1221;
+  --bg3:    #111827;
+  --bg4:    #162033;
+  --border: #1e2d45;
+  --border2:#253550;
+  --a:      #3b82f6;
+  --a2:     #6366f1;
+  --teal:   #14b8a6;
+  --green:  #10b981;
+  --yellow: #f59e0b;
+  --red:    #ef4444;
+  --pink:   #ec4899;
+  --purple: #8b5cf6;
+  --t1:     #f0f4ff;
+  --t2:     #8899bb;
+  --t3:     #4a5878;
+  --mono:   'JetBrains Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+html { scroll-behavior:smooth; }
+body {
+  font-family:'Inter',system-ui,sans-serif;
+  background:var(--bg); color:var(--t1);
+  min-height:100vh; overflow-x:hidden;
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:99px; }
+
+/* ── GLOW BLOBS ── */
+body::before, body::after {
+  content:''; position:fixed; border-radius:50%;
+  pointer-events:none; z-index:0;
+}
+body::before {
+  width:600px; height:600px; top:-200px; left:-200px;
+  background:radial-gradient(circle, rgba(59,130,246,.06) 0%, transparent 70%);
+}
+body::after {
+  width:500px; height:500px; bottom:-150px; right:-150px;
+  background:radial-gradient(circle, rgba(139,92,246,.06) 0%, transparent 70%);
+}
+
+/* ── HEADER ── */
+header {
+  position:sticky; top:0; z-index:200;
+  background:rgba(7,11,20,.85);
+  backdrop-filter:blur(20px) saturate(1.5);
+  border-bottom:1px solid var(--border);
+  padding:0 28px;
+  display:flex; align-items:center; gap:20px; height:56px;
+}
+.logo {
+  font-size:1.1rem; font-weight:800; letter-spacing:-.03em;
+  background:linear-gradient(135deg, var(--a), var(--purple));
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+}
+.logo-sub { font-size:.65rem; font-weight:500; color:var(--t3); letter-spacing:.12em; text-transform:uppercase; margin-top:1px; }
+.header-sep { flex:1; }
+.stu-switcher { display:flex; gap:6px; }
+.stu-pill {
+  padding:5px 14px; border-radius:99px; font-size:.72rem; font-weight:600;
+  border:1px solid var(--border2); background:var(--bg3); color:var(--t2);
+  cursor:pointer; transition:all .2s;
+}
+.stu-pill:hover { border-color:var(--a); color:var(--t1); }
+.stu-pill.active { background:var(--a); border-color:var(--a); color:#fff; }
+
+/* ── TABS ── */
+.tabs {
+  display:flex; gap:0; padding:0 28px;
+  background:var(--bg2); border-bottom:1px solid var(--border);
+  position:sticky; top:56px; z-index:190;
+  overflow-x:auto; scrollbar-width:none;
+}
+.tabs::-webkit-scrollbar { display:none; }
+.tab {
+  padding:13px 20px; font-size:.78rem; font-weight:600;
+  color:var(--t3); cursor:pointer; border-bottom:2px solid transparent;
+  transition:all .2s; white-space:nowrap; letter-spacing:.01em;
+}
+.tab:hover { color:var(--t2); }
+.tab.active { color:var(--a); border-bottom-color:var(--a); }
+
+/* ── LAYOUT ── */
+.page { display:none; padding:24px 28px; max-width:1600px; margin:0 auto; position:relative; z-index:1; }
+.page.active { display:block; animation:fadeUp .3s ease; }
+@keyframes fadeUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+.g2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+.g3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:18px; }
+.g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+.span2 { grid-column:span 2; }
+.mb { margin-bottom:18px; }
+
+/* ── CARDS ── */
+.card {
+  background:var(--bg3); border:1px solid var(--border);
+  border-radius:14px; padding:20px; position:relative; overflow:hidden;
+  transition:border-color .25s;
+}
+.card::before {
+  content:''; position:absolute; inset:0; border-radius:14px;
+  background:linear-gradient(135deg, rgba(255,255,255,.02) 0%, transparent 60%);
+  pointer-events:none;
+}
+.card:hover { border-color:var(--border2); }
+.card-label {
+  font-size:.65rem; font-weight:700; color:var(--t3);
+  text-transform:uppercase; letter-spacing:.12em; margin-bottom:14px;
+}
+
+/* ── STAT CARDS ── */
+.stat {
+  background:var(--bg3); border:1px solid var(--border);
+  border-radius:14px; padding:18px 20px; position:relative; overflow:hidden;
+}
+.stat::after {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px; border-radius:14px 14px 0 0;
+}
+.stat.ca::after { background:linear-gradient(90deg,var(--a),var(--a2)); }
+.stat.cg::after { background:linear-gradient(90deg,var(--green),var(--teal)); }
+.stat.cy::after { background:linear-gradient(90deg,var(--yellow),#fb923c); }
+.stat.cr::after { background:linear-gradient(90deg,var(--red),var(--pink)); }
+.stat-lbl { font-size:.65rem; font-weight:600; color:var(--t3); text-transform:uppercase; letter-spacing:.1em; }
+.stat-val {
+  font-size:2.2rem; font-weight:800; line-height:1;
+  margin:6px 0 4px; font-family:var(--mono);
+  letter-spacing:-.04em;
+}
+.stat.ca .stat-val { background:linear-gradient(135deg,var(--a),var(--a2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.stat.cg .stat-val { background:linear-gradient(135deg,var(--green),var(--teal)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.stat.cy .stat-val { color:var(--yellow); }
+.stat.cr .stat-val { background:linear-gradient(135deg,var(--red),var(--pink)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.stat-sub { font-size:.7rem; color:var(--t3); }
+
+/* ── SKILL BARS ── */
+.skill-row { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.sk-name { font-size:.75rem; font-weight:500; color:var(--t2); min-width:155px; }
+.sk-track { flex:1; height:7px; background:var(--bg4); border-radius:99px; overflow:hidden; }
+.sk-fill { height:100%; border-radius:99px; transition:width .7s cubic-bezier(.4,0,.2,1); }
+.sk-pct { font-size:.72rem; font-weight:700; font-family:var(--mono); min-width:36px; text-align:right; }
+
+/* ── REC CARDS ── */
+.rec {
+  display:flex; align-items:center; gap:12px;
+  background:var(--bg4); border:1px solid var(--border);
+  border-radius:10px; padding:12px 14px; margin-bottom:8px;
+  cursor:pointer; transition:all .2s;
+}
+.rec:hover { border-color:var(--border2); transform:translateX(3px); }
+.rec-num {
+  width:30px; height:30px; border-radius:8px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+  font-size:.8rem; font-weight:800; font-family:var(--mono);
+}
+.rec-body { flex:1; min-width:0; }
+.rec-name { font-size:.8rem; font-weight:600; margin-bottom:3px; }
+.rec-mini { display:flex; gap:8px; }
+.rec-m { font-size:.65rem; font-weight:600; }
+.rec-score { font-size:1rem; font-weight:800; font-family:var(--mono); }
+.tag {
+  font-size:.6rem; font-weight:700; padding:2px 8px; border-radius:99px;
+  letter-spacing:.04em; text-transform:uppercase;
+}
+.tag-zpd { background:rgba(59,130,246,.15); color:var(--a); border:1px solid rgba(59,130,246,.25); }
+.tag-m   { background:rgba(16,185,129,.12); color:var(--green); border:1px solid rgba(16,185,129,.25); }
+.tag-n   { background:rgba(239,68,68,.1); color:var(--red); border:1px solid rgba(239,68,68,.2); }
+.tag-f   { background:rgba(139,92,246,.12); color:var(--purple); border:1px solid rgba(139,92,246,.25); }
+
+/* ── LSTM GATES ── */
+.gates { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+.gate-box {
+  background:var(--bg4); border:1px solid var(--border); border-radius:10px;
+  padding:14px; text-align:center;
+}
+.gate-name { font-size:.65rem; font-weight:600; text-transform:uppercase; letter-spacing:.1em; margin-bottom:4px; }
+.gate-formula { font-size:.65rem; font-family:var(--mono); color:var(--t3); margin-bottom:10px; }
+.gate-track { height:5px; background:var(--bg); border-radius:99px; overflow:hidden; margin-bottom:8px; }
+.gate-bar  { height:100%; border-radius:99px; transition:width .5s ease; }
+.gate-val  { font-size:1.3rem; font-weight:800; font-family:var(--mono); }
+
+/* ── HIDDEN STATE ── */
+.hs-grid { display:flex; flex-wrap:wrap; gap:3px; margin-top:10px; }
+.hs-cell { width:18px; height:18px; border-radius:3px; transition:background .4s; }
+
+/* ── KG ── */
+#kg-wrap {
+  width:100%; height:460px; background:var(--bg4);
+  border-radius:12px; position:relative; overflow:hidden;
+}
+#kg-svg { width:100%; height:100%; }
+.kg-link { stroke:rgba(255,255,255,.08); stroke-width:1.5; }
+.kg-node { cursor:pointer; }
+.kg-node circle { transition:r .2s, filter .2s; }
+.kg-node:hover circle { filter:brightness(1.4); }
+.kg-tooltip {
+  position:absolute; background:var(--bg3); border:1px solid var(--border2);
+  border-radius:10px; padding:10px 14px; font-size:.75rem; pointer-events:none;
+  opacity:0; transition:opacity .2s; z-index:50;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);
+}
+
+/* ── EXERCISE CARDS ── */
+.ex-card {
+  background:var(--bg4); border:1px solid var(--border);
+  border-radius:12px; padding:22px; margin-bottom:14px;
+  transition:border-color .2s;
+}
+.ex-card.ok  { border-color:var(--green); }
+.ex-card.bad { border-color:var(--red); }
+.ex-meta { display:flex; gap:8px; align-items:center; margin-bottom:14px; }
+.ex-skill-tag {
+  font-size:.65rem; font-weight:700; padding:3px 10px; border-radius:99px;
+  background:rgba(99,102,241,.15); color:var(--a2); border:1px solid rgba(99,102,241,.25);
+}
+.diff-easy   { background:rgba(16,185,129,.1); color:var(--green); border:1px solid rgba(16,185,129,.2); }
+.diff-medium { background:rgba(245,158,11,.1); color:var(--yellow); border:1px solid rgba(245,158,11,.2); }
+.diff-hard   { background:rgba(239,68,68,.1); color:var(--red); border:1px solid rgba(239,68,68,.2); }
+.diff-tag { font-size:.65rem; font-weight:700; padding:3px 10px; border-radius:99px; }
+.ex-q { font-size:1rem; font-weight:600; line-height:1.55; margin-bottom:18px; color:var(--t1); }
+.opts { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.opt {
+  padding:11px 16px; border-radius:9px; border:1px solid var(--border);
+  background:var(--bg3); color:var(--t2); font-size:.82rem; font-weight:500;
+  cursor:pointer; text-align:left; font-family:inherit; transition:all .18s;
+}
+.opt:hover:not(:disabled) { border-color:var(--a); color:var(--t1); background:rgba(59,130,246,.08); }
+.opt.opt-ok  { border-color:var(--green); background:rgba(16,185,129,.12); color:var(--green); }
+.opt.opt-bad { border-color:var(--red);   background:rgba(239,68,68,.1);   color:var(--red); }
+.ex-fb {
+  margin-top:12px; padding:11px 14px; border-radius:8px;
+  font-size:.8rem; display:none;
+}
+.ex-fb.show { display:block; }
+.ex-fb.ok  { background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.3); color:var(--green); }
+.ex-fb.bad { background:rgba(239,68,68,.07); border:1px solid rgba(239,68,68,.25); color:var(--red); }
+
+/* ── HISTORY ── */
+.hist-item {
+  display:flex; align-items:center; gap:10px;
+  padding:7px 0; border-bottom:1px solid rgba(30,45,69,.6);
+  font-size:.75rem;
+}
+.hist-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+
+/* ── ANALYTICS SPECIFIC ── */
+.chart-box { position:relative; height:260px; }
+.chart-box-lg { position:relative; height:320px; }
+
+/* ── BUTTON ── */
+.btn {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:9px 18px; border-radius:8px; border:none;
+  font-size:.78rem; font-weight:700; cursor:pointer;
+  font-family:inherit; transition:all .18s; letter-spacing:.01em;
+}
+.btn-a { background:var(--a); color:#fff; }
+.btn-a:hover { background:#2563eb; transform:translateY(-1px); }
+.btn-s { background:var(--bg4); color:var(--t2); border:1px solid var(--border); }
+.btn-s:hover { border-color:var(--a); color:var(--t1); }
+.btn-sm { padding:6px 13px; font-size:.72rem; }
+
+/* ── BADGE ── */
+.badge { display:inline-block; padding:2px 9px; border-radius:99px; font-size:.65rem; font-weight:700; }
+.badge-g { background:rgba(16,185,129,.15); color:var(--green); }
+.badge-y { background:rgba(245,158,11,.15); color:var(--yellow); }
+.badge-r { background:rgba(239,68,68,.12); color:var(--red); }
+
+/* ── DIVIDER ── */
+.div-title {
+  font-size:.62rem; font-weight:700; color:var(--t3); text-transform:uppercase;
+  letter-spacing:.12em; margin-bottom:14px; display:flex; align-items:center; gap:10px;
+}
+.div-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+/* ── DKT FLOW ── */
+.flow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.flow-node {
+  padding:8px 14px; border-radius:9px; font-size:.72rem; font-weight:600;
+  text-align:center; min-width:88px; line-height:1.4;
+}
+.fn-in  { background:rgba(20,184,166,.12); border:1px solid rgba(20,184,166,.3); color:var(--teal); }
+.fn-mid { background:rgba(99,102,241,.15); border:1px solid rgba(99,102,241,.35); color:var(--a2); }
+.fn-out { background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.3); color:var(--green); }
+.fn-rec { background:rgba(245,158,11,.1); border:1px solid rgba(245,158,11,.3); color:var(--yellow); }
+.flow-arr { color:var(--t3); font-size:1.1rem; }
+
+/* ── FORMULA ── */
+.formula {
+  background:var(--bg4); border-left:3px solid var(--a2); border-radius:0 8px 8px 0;
+  padding:10px 16px; font-family:var(--mono); font-size:.75rem;
+  color:var(--t2); line-height:2; margin:10px 0;
+}
+.formula b { color:var(--teal); }
+.formula em { color:var(--pink); font-style:normal; }
+.formula span { color:var(--yellow); }
+
+/* ── RESPONSIVE ── */
+@media(max-width:900px) {
+  .g2,.g3,.g4 { grid-template-columns:1fr; }
+  .gates { grid-template-columns:1fr 1fr; }
+  .opts { grid-template-columns:1fr; }
+  .span2 { grid-column:span 1; }
+}
+
+
+/* ── ALGORITHM NOTE ── */
+.algo-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:12px; }
+.algo-box { background:var(--bg4); border:1px solid var(--border); border-radius:10px; padding:13px 14px; }
+.algo-title { font-size:.72rem; font-weight:800; color:var(--t1); margin-bottom:6px; }
+.algo-text { font-size:.73rem; line-height:1.55; color:var(--t2); }
+@media(max-width:900px){ .algo-grid { grid-template-columns:1fr; } }
+
+/* ── GRADIENT TEXTS ── */
+.grad-a { background:linear-gradient(135deg,var(--a),var(--a2)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.grad-g { background:linear-gradient(135deg,var(--green),var(--teal)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.grad-y { background:linear-gradient(135deg,var(--yellow),var(--pink)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+
+/* ── PROGRESS RING ── */
+.ring-wrap { display:inline-flex; flex-direction:column; align-items:center; gap:4px; }
+.ring-sub { font-size:.65rem; color:var(--t3); }
+
+/* ── KG LEGEND ── */
+.kg-legend { display:flex; gap:16px; margin-top:10px; }
+.kg-leg-item { display:flex; align-items:center; gap:5px; font-size:.7rem; color:var(--t2); }
+.kg-leg-dot { width:9px; height:9px; border-radius:50%; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div>
+    <div class="logo">DKT Recommendation System</div>
+    <div class="logo-sub">Deep Knowledge Tracing · LSTM · Knowledge Graph</div>
+  </div>
+  <div class="header-sep"></div>
+  <div class="stu-switcher" id="stuSwitcher"></div>
+</header>
+
+<!-- TABS -->
+<nav class="tabs" id="tabs">
+  <div class="tab active" data-tab="dashboard">Dashboard</div>
+  <div class="tab" data-tab="dkt">Mô hình DKT</div>
+  <div class="tab" data-tab="kg">Knowledge Graph</div>
+  <div class="tab" data-tab="practice">Luyện tập</div>
+  <div class="tab" data-tab="analytics">Phân tích</div>
+</nav>
+
+<!-- ====================================================================
+     TAB: DASHBOARD
+     ==================================================================== -->
+<div class="page active" id="tab-dashboard">
+
+  <div class="g4 mb">
+    <div class="stat ca">
+      <div class="stat-lbl">Tổng tương tác</div>
+      <div class="stat-val" id="s-total">0</div>
+      <div class="stat-sub">phiên này</div>
+    </div>
+    <div class="stat cg">
+      <div class="stat-lbl">Tỉ lệ đúng</div>
+      <div class="stat-val" id="s-acc">—</div>
+      <div class="stat-sub" id="s-acc-sub">câu trả lời</div>
+    </div>
+    <div class="stat cy">
+      <div class="stat-lbl">Thành thạo ≥80%</div>
+      <div class="stat-val" id="s-mastered">0</div>
+      <div class="stat-sub">kỹ năng</div>
+    </div>
+    <div class="stat cr">
+      <div class="stat-lbl">Cần ôn &lt;40%</div>
+      <div class="stat-val" id="s-needwork">0</div>
+      <div class="stat-sub">kỹ năng</div>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="card-label">Knowledge State — DKT Output ban đầu thấp–trung bình</div>
+      <div id="db-skill-bars"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Gợi ý ưu tiên — ZPD Scoring</div>
+      <div id="db-recs"></div>
+      <button class="btn btn-a btn-sm" style="margin-top:10px" onclick="goTab('practice')">Luyện tập ngay</button>
+    </div>
+  </div>
+
+  <div class="g2" style="margin-top:18px">
+    <div class="card">
+      <div class="card-label">Đường cong học tập — BKT vs DKT</div>
+      <div class="chart-box"><canvas id="c-learning"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Phân phối năng lực</div>
+      <div class="chart-box"><canvas id="c-dist"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     TAB: DKT MODEL
+     ==================================================================== -->
+<div class="page" id="tab-dkt">
+
+  <div class="g2 mb">
+    <div class="card">
+      <div class="card-label">Kiến trúc DKT-LSTM</div>
+      <div class="flow" style="margin-bottom:16px">
+        <div class="flow-node fn-in">Input<br><small style="font-size:.62rem;opacity:.7">skill + correct</small></div>
+        <div class="flow-arr">→</div>
+        <div class="flow-node fn-in">One-hot<br><small style="font-size:.62rem;opacity:.7">2K encoding</small></div>
+        <div class="flow-arr">→</div>
+        <div class="flow-node fn-mid">LSTM Cell<br><small style="font-size:.62rem;opacity:.7">h=32 units</small></div>
+        <div class="flow-arr">→</div>
+        <div class="flow-node fn-out">σ Output<br><small style="font-size:.62rem;opacity:.7">K probs</small></div>
+        <div class="flow-arr">→</div>
+        <div class="flow-node fn-rec">ZPD Rec<br><small style="font-size:.62rem;opacity:.7">top-k</small></div>
+      </div>
+      <div class="formula">
+        <b>x<sub>t</sub></b> = one-hot(skill<sub>t</sub>, r<sub>t</sub>) ∈ ℝ<sup>2K</sup><br>
+        <b>ŷ<sub>t</sub></b> = <em>σ</em>(<span>W<sub>y</sub></span>·h<sub>t</sub> + b<sub>y</sub>) ∈ [0,1]<sup>K</sup><br>
+        ℒ = −[y·log(ŷ) + (1−y)·log(1−ŷ)]
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">LSTM Gates</div>
+      <div class="formula">
+        <em>f<sub>t</sub></em> = σ(W<sub>f</sub>·[h<sub>t-1</sub>,x<sub>t</sub>]+b<sub>f</sub>) &nbsp; <span style="color:var(--t3);font-size:.65rem">Forget</span><br>
+        <em>i<sub>t</sub></em> = σ(W<sub>i</sub>·[h<sub>t-1</sub>,x<sub>t</sub>]+b<sub>i</sub>) &nbsp; <span style="color:var(--t3);font-size:.65rem">Input</span><br>
+        <span>C<sub>t</sub></span> = f<sub>t</sub>⊙C<sub>t-1</sub> + i<sub>t</sub>⊙C̃<sub>t</sub><br>
+        h<sub>t</sub> = o<sub>t</sub>⊙tanh(C<sub>t</sub>)
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb">
+    <div class="card-label">Thuật toán học máy đang dùng</div>
+    <div class="formula">
+      <b>Deep Knowledge Tracing (DKT)</b> dùng mạng <em>LSTM/Recurrent Neural Network</em> để đọc chuỗi tương tác của học sinh: kỹ năng nào được làm và đúng/sai ra sao. Output là xác suất thành thạo từng kỹ năng. Demo này còn so sánh với <span>Bayesian Knowledge Tracing (BKT)</span> và dùng <span>ZPD scoring</span> + Knowledge Graph để chọn bài kế tiếp.
+    </div>
+    <div class="algo-grid">
+      <div class="algo-box"><div class="algo-title">1. DKT-LSTM</div><div class="algo-text">Mô phỏng hidden state, cell state và 4 gates để minh họa cách mô hình ghi nhớ lịch sử làm bài.</div></div>
+      <div class="algo-box"><div class="algo-title">2. BKT baseline</div><div class="algo-text">Cập nhật xác suất biết/chưa biết theo đúng-sai để làm đường so sánh trực quan với DKT.</div></div>
+      <div class="algo-box"><div class="algo-title">3. ZPD recommender</div><div class="algo-text">Ưu tiên kỹ năng mastery khoảng trung bình, có tiên quyết sẵn sàng, để bài không quá dễ hoặc quá khó.</div></div>
+    </div>
+  </div>
+
+  <div class="card mb">
+    <div class="card-label">LSTM State sau lần trả lời gần nhất</div>
+    <div class="gates" id="gate-display">
+      <div class="gate-box">
+        <div class="gate-name" style="color:#f87171">Forget f<sub>t</sub></div>
+        <div class="gate-formula">σ(Wf·[h,x]+bf)</div>
+        <div class="gate-track"><div class="gate-bar" id="g-f" style="background:var(--red);width:50%"></div></div>
+        <div class="gate-val" style="color:var(--red)" id="g-f-v">0.50</div>
+      </div>
+      <div class="gate-box">
+        <div class="gate-name" style="color:#60a5fa">Input i<sub>t</sub></div>
+        <div class="gate-formula">σ(Wi·[h,x]+bi)</div>
+        <div class="gate-track"><div class="gate-bar" id="g-i" style="background:var(--a);width:50%"></div></div>
+        <div class="gate-val" style="color:var(--a)" id="g-i-v">0.50</div>
+      </div>
+      <div class="gate-box">
+        <div class="gate-name" style="color:#34d399">Candidate C̃<sub>t</sub></div>
+        <div class="gate-formula">tanh(Wc·[h,x]+bc)</div>
+        <div class="gate-track"><div class="gate-bar" id="g-c" style="background:var(--green);width:50%"></div></div>
+        <div class="gate-val" style="color:var(--green)" id="g-c-v">0.00</div>
+      </div>
+      <div class="gate-box">
+        <div class="gate-name" style="color:#fbbf24">Output o<sub>t</sub></div>
+        <div class="gate-formula">σ(Wo·[h,x]+bo)</div>
+        <div class="gate-track"><div class="gate-bar" id="g-o" style="background:var(--yellow);width:50%"></div></div>
+        <div class="gate-val" style="color:var(--yellow)" id="g-o-v">0.50</div>
+      </div>
+    </div>
+    <div class="card-label" style="margin-top:16px">Hidden State h<sub>t</sub> — 32 units</div>
+    <div class="hs-grid" id="hs-display"></div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="card-label">DKT vs BKT — Knowledge State</div>
+      <div class="chart-box-lg"><canvas id="c-dkt-compare"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Tương quan kỹ năng (DKT Weights)</div>
+      <div class="chart-box-lg"><canvas id="c-corr"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     TAB: KNOWLEDGE GRAPH
+     ==================================================================== -->
+<div class="page" id="tab-kg">
+  <div class="g2 mb" style="grid-template-columns:1fr 320px;align-items:start">
+    <div class="card" style="padding:16px">
+      <div class="card-label">Đồ thị Tri thức — Quan hệ tiên quyết</div>
+      <div id="kg-wrap">
+        <svg id="kg-svg"></svg>
+        <div class="kg-tooltip" id="kg-tip"></div>
+      </div>
+      <div class="kg-legend">
+        <div class="kg-leg-item"><div class="kg-leg-dot" style="background:var(--green)"></div>&gt;70%</div>
+        <div class="kg-leg-item"><div class="kg-leg-dot" style="background:var(--yellow)"></div>40–70%</div>
+        <div class="kg-leg-item"><div class="kg-leg-dot" style="background:var(--red)"></div>&lt;40%</div>
+        <div class="kg-leg-item"><div style="width:16px;height:1px;background:rgba(255,255,255,.2)"></div>Tiên quyết</div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <div class="card-label">Kỹ năng được chọn</div>
+        <div id="kg-detail" style="font-size:.8rem;color:var(--t3)">Click node để xem</div>
+      </div>
+      <div class="card">
+        <div class="card-label">PageRank Top-5</div>
+        <div id="kg-pr" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Thống kê đồ thị</div>
+        <div id="kg-stats" style="display:flex;flex-direction:column;gap:6px;font-size:.78rem;color:var(--t2)"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     TAB: PRACTICE
+     ==================================================================== -->
+<div class="page" id="tab-practice">
+  <div class="g2" style="gap:24px">
+    <div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+        <div style="font-size:.9rem;font-weight:700" class="grad-a">Bài tập được gợi ý</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-s btn-sm" onclick="refreshEx()">Làm mới</button>
+          <select id="filter-sk" class="btn btn-s btn-sm" onchange="filterEx()" style="cursor:pointer">
+            <option value="">Tất cả kỹ năng</option>
+          </select>
+        </div>
+      </div>
+      <div id="ex-area"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="card">
+        <div class="card-label">Gợi ý ZPD</div>
+        <div id="rec-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Lịch sử</div>
+        <div id="hist-log" style="max-height:220px;overflow-y:auto"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     TAB: ANALYTICS
+     ==================================================================== -->
+<div class="page" id="tab-analytics">
+  <div class="g2 mb">
+    <div class="card">
+      <div class="card-label">Tiến độ học tập theo thời gian</div>
+      <div class="chart-box-lg"><canvas id="c-progress"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Radar năng lực</div>
+      <div class="chart-box-lg"><canvas id="c-radar"></canvas></div>
+    </div>
+  </div>
+  <div class="g3">
+    <div class="card">
+      <div class="card-label">Độ khó bài đã làm</div>
+      <div class="chart-box"><canvas id="c-diff"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Đúng / Sai theo kỹ năng</div>
+      <div class="chart-box"><canvas id="c-sk-acc"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Bảng xếp hạng</div>
+      <div id="leaderboard" style="font-size:.78rem"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ====================================================================
+     JAVASCRIPT
+     ==================================================================== -->
+<script>
+/* ─── DATA ─── */
+const SKILLS=[
+  {id:0,  name:'Số nguyên & Phép tính', color:'#38bdf8', level:'cơ bản'},
+  {id:1,  name:'Phân số',               color:'#4ade80', level:'cơ bản'},
+  {id:2,  name:'Số thập phân',          color:'#a3e635', level:'cơ bản'},
+  {id:3,  name:'Tỉ số & Phần trăm',    color:'#facc15', level:'trung cấp'},
+  {id:4,  name:'Đại số cơ bản',         color:'#fb923c', level:'trung cấp'},
+  {id:5,  name:'Phương trình bậc 1',    color:'#f87171', level:'trung cấp'},
+  {id:6,  name:'Bất phương trình',      color:'#f43f5e', level:'trung cấp'},
+  {id:7,  name:'Hàm số tuyến tính',     color:'#c084fc', level:'nâng cao'},
+  {id:8,  name:'Đa thức',               color:'#818cf8', level:'nâng cao'},
+  {id:9,  name:'Phương trình bậc 2',    color:'#e879f9', level:'nâng cao'},
+  {id:10, name:'Hình học phẳng',        color:'#2dd4bf', level:'trung cấp'},
+  {id:11, name:'Xác suất & Thống kê',   color:'#34d399', level:'nâng cao'},
+];
+const NK=SKILLS.length;
+const EDGES=[
+  {s:0,t:1},{s:0,t:2},{s:0,t:4},{s:1,t:3},{s:2,t:3},{s:3,t:11},
+  {s:4,t:5},{s:4,t:8},{s:5,t:6},{s:5,t:7},{s:7,t:9},{s:8,t:9},
+  {s:0,t:10},{s:1,t:10},{s:9,t:11},
+];
+const STUDENTS=[
+  {id:0,name:'Học sinh A',initial:[0.52,0.46,0.48,0.38,0.34,0.25,0.20,0.22,0.18,0.15,0.40,0.24]},
+  {id:1,name:'Học sinh B',initial:[0.62,0.58,0.55,0.48,0.44,0.36,0.30,0.32,0.26,0.22,0.50,0.35]},
+  {id:2,name:'Học sinh C',initial:[0.35,0.30,0.32,0.24,0.20,0.14,0.10,0.12,0.09,0.07,0.26,0.14]},
+  {id:3,name:'Học sinh D',initial:[0.65,0.60,0.57,0.50,0.47,0.42,0.35,0.38,0.32,0.28,0.53,0.40]},
+  {id:4,name:'Học sinh E',initial:[0.45,0.40,0.42,0.34,0.30,0.24,0.18,0.20,0.16,0.12,0.36,0.22]},
+];
+const EXERCISES=[
+  {
+    "id": "e0_0",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Tính: 347 + 289 = ?",
+    "opts": [
+      "636",
+      "536",
+      "626",
+      "646"
+    ],
+    "ans": 0,
+    "exp": "347 + 289 = 636"
+  },
+  {
+    "id": "e0_1",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Tính: -18 + 45 = ?",
+    "opts": [
+      "27",
+      "-27",
+      "63",
+      "-63"
+    ],
+    "ans": 0,
+    "exp": "-18 + 45 = 27"
+  },
+  {
+    "id": "e0_2",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Tính: 56 ÷ 7 = ?",
+    "opts": [
+      "8",
+      "7",
+      "9",
+      "6"
+    ],
+    "ans": 0,
+    "exp": "56 chia 7 bằng 8"
+  },
+  {
+    "id": "e0_3",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Tính: 125 - 48 = ?",
+    "opts": [
+      "77",
+      "73",
+      "83",
+      "67"
+    ],
+    "ans": 0,
+    "exp": "125 - 48 = 77"
+  },
+  {
+    "id": "e0_4",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Số đối của -23 là?",
+    "opts": [
+      "23",
+      "-23",
+      "0",
+      "32"
+    ],
+    "ans": 0,
+    "exp": "Số đối của -23 là 23"
+  },
+  {
+    "id": "e0_5",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: 1024 − 387 = ?",
+    "opts": [
+      "637",
+      "737",
+      "627",
+      "647"
+    ],
+    "ans": 0,
+    "exp": "1024 − 387 = 637"
+  },
+  {
+    "id": "e0_6",
+    "sk": 0,
+    "diff": "medium",
+    "q": "ƯCLN của 48 và 72 là?",
+    "opts": [
+      "24",
+      "12",
+      "6",
+      "8"
+    ],
+    "ans": 0,
+    "exp": "ƯCLN(48,72) = 24"
+  },
+  {
+    "id": "e0_7",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: (-6) × 9 = ?",
+    "opts": [
+      "-54",
+      "54",
+      "-45",
+      "45"
+    ],
+    "ans": 0,
+    "exp": "Số âm nhân số dương cho kết quả âm: -54"
+  },
+  {
+    "id": "e0_8",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: 18 × 12 = ?",
+    "opts": [
+      "216",
+      "206",
+      "226",
+      "196"
+    ],
+    "ans": 0,
+    "exp": "18 × 12 = 216"
+  },
+  {
+    "id": "e0_9",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Số nào chia hết cho cả 3 và 5?",
+    "opts": [
+      "120",
+      "124",
+      "128",
+      "131"
+    ],
+    "ans": 0,
+    "exp": "Số chia hết cho 3 và 5 thì chia hết cho 15; 120 chia hết cho 15"
+  },
+  {
+    "id": "e0_10",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: -35 - 17 = ?",
+    "opts": [
+      "-52",
+      "-18",
+      "52",
+      "18"
+    ],
+    "ans": 0,
+    "exp": "-35 - 17 = -52"
+  },
+  {
+    "id": "e0_11",
+    "sk": 0,
+    "diff": "hard",
+    "q": "BCNN của 12 và 18 là?",
+    "opts": [
+      "36",
+      "24",
+      "72",
+      "54"
+    ],
+    "ans": 0,
+    "exp": "BCNN(12,18) = 36"
+  },
+  {
+    "id": "e0_12",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Một số chia cho 8 dư 3. Số nào phù hợp?",
+    "opts": [
+      "43",
+      "40",
+      "48",
+      "52"
+    ],
+    "ans": 0,
+    "exp": "43 = 8×5 + 3"
+  },
+  {
+    "id": "e0_13",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Tính: 240 ÷ (6 × 5) = ?",
+    "opts": [
+      "8",
+      "6",
+      "10",
+      "12"
+    ],
+    "ans": 0,
+    "exp": "6×5=30; 240÷30=8"
+  },
+  {
+    "id": "e0_14",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Tính nhanh: 25 × 36 × 4 = ?",
+    "opts": [
+      "3600",
+      "900",
+      "2600",
+      "4000"
+    ],
+    "ans": 0,
+    "exp": "25×4=100; 100×36=3600"
+  },
+  {
+    "id": "e0_15",
+    "sk": 0,
+    "diff": "hard",
+    "q": "BCNN của 8, 12 và 16 là?",
+    "opts": [
+      "48",
+      "32",
+      "64",
+      "96"
+    ],
+    "ans": 0,
+    "exp": "BCNN(8,12,16)=48"
+  },
+  {
+    "id": "e0_16",
+    "sk": 0,
+    "diff": "hard",
+    "q": "ƯCLN của 84 và 126 là?",
+    "opts": [
+      "42",
+      "21",
+      "14",
+      "28"
+    ],
+    "ans": 0,
+    "exp": "ƯCLN(84,126)=42"
+  },
+  {
+    "id": "e0_17",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Tính: (-4)² + (-3)³ = ?",
+    "opts": [
+      "-11",
+      "43",
+      "11",
+      "-43"
+    ],
+    "ans": 0,
+    "exp": "(-4)²=16 và (-3)³=-27 nên tổng là -11"
+  },
+  {
+    "id": "e0_18",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Tổng các ước dương của 12 là?",
+    "opts": [
+      "28",
+      "24",
+      "16",
+      "32"
+    ],
+    "ans": 0,
+    "exp": "Các ước dương: 1,2,3,4,6,12; tổng = 28"
+  },
+  {
+    "id": "e0_19",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Nếu a=-5, b=8 thì a×b - b = ?",
+    "opts": [
+      "-48",
+      "-32",
+      "32",
+      "48"
+    ],
+    "ans": 0,
+    "exp": "(-5)×8 - 8 = -40 - 8 = -48"
+  },
+  {
+    "id": "e1_0",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Tính: 1/3 + 2/5 = ?",
+    "opts": [
+      "11/15",
+      "3/8",
+      "7/15",
+      "3/15"
+    ],
+    "ans": 0,
+    "exp": "5/15 + 6/15 = 11/15"
+  },
+  {
+    "id": "e1_1",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Rút gọn 6/9 được?",
+    "opts": [
+      "2/3",
+      "3/2",
+      "1/3",
+      "6/3"
+    ],
+    "ans": 0,
+    "exp": "Chia cả tử và mẫu cho 3 được 2/3"
+  },
+  {
+    "id": "e1_2",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Phân số nào bằng 1/2?",
+    "opts": [
+      "2/4",
+      "3/4",
+      "1/3",
+      "4/6"
+    ],
+    "ans": 0,
+    "exp": "2/4 rút gọn là 1/2"
+  },
+  {
+    "id": "e1_3",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Tính: 1/4 + 1/4 = ?",
+    "opts": [
+      "1/2",
+      "1/4",
+      "2/8",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "1/4 + 1/4 = 2/4 = 1/2"
+  },
+  {
+    "id": "e1_4",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Phân số 3/7 có tử số là?",
+    "opts": [
+      "3",
+      "7",
+      "10",
+      "4"
+    ],
+    "ans": 0,
+    "exp": "Tử số là số ở trên: 3"
+  },
+  {
+    "id": "e1_5",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 7/8 − 1/4 = ?",
+    "opts": [
+      "5/8",
+      "6/8",
+      "3/4",
+      "1/2"
+    ],
+    "ans": 0,
+    "exp": "7/8 − 2/8 = 5/8"
+  },
+  {
+    "id": "e1_6",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 3/4 × 8/9 = ?",
+    "opts": [
+      "2/3",
+      "1/3",
+      "3/4",
+      "4/5"
+    ],
+    "ans": 0,
+    "exp": "3×8/(4×9)=24/36=2/3"
+  },
+  {
+    "id": "e1_7",
+    "sk": 1,
+    "diff": "medium",
+    "q": "So sánh: 3/5 và 5/8, phân số lớn hơn là?",
+    "opts": [
+      "5/8",
+      "3/5",
+      "Bằng nhau",
+      "Không so sánh được"
+    ],
+    "ans": 0,
+    "exp": "3/5=0.6, 5/8=0.625 nên 5/8 lớn hơn"
+  },
+  {
+    "id": "e1_8",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 2/3 + 1/6 = ?",
+    "opts": [
+      "5/6",
+      "3/9",
+      "1/2",
+      "2/6"
+    ],
+    "ans": 0,
+    "exp": "4/6 + 1/6 = 5/6"
+  },
+  {
+    "id": "e1_9",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 9/10 − 2/5 = ?",
+    "opts": [
+      "1/2",
+      "7/5",
+      "5/10",
+      "3/10"
+    ],
+    "ans": 0,
+    "exp": "9/10 − 4/10 = 5/10 = 1/2"
+  },
+  {
+    "id": "e1_10",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Rút gọn 18/24 được?",
+    "opts": [
+      "3/4",
+      "2/3",
+      "4/3",
+      "6/8"
+    ],
+    "ans": 0,
+    "exp": "Chia cả tử và mẫu cho 6 được 3/4"
+  },
+  {
+    "id": "e1_11",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 4/7 × 21/8 = ?",
+    "opts": [
+      "3/2",
+      "2/3",
+      "12/7",
+      "1/2"
+    ],
+    "ans": 0,
+    "exp": "Rút gọn 21/7=3 và 4/8=1/2, kết quả 3/2"
+  },
+  {
+    "id": "e1_12",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tính: 5/6 ÷ 2/3 = ?",
+    "opts": [
+      "5/4",
+      "3/4",
+      "10/18",
+      "5/9"
+    ],
+    "ans": 0,
+    "exp": "5/6 × 3/2 = 15/12 = 5/4"
+  },
+  {
+    "id": "e1_13",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Một lớp có 2/5 là nữ, nữ có 16 bạn. Cả lớp có?",
+    "opts": [
+      "40",
+      "32",
+      "36",
+      "45"
+    ],
+    "ans": 0,
+    "exp": "16 ÷ 2/5 = 16 × 5/2 = 40"
+  },
+  {
+    "id": "e1_14",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tính: 1/2 + 2/3 − 1/6 = ?",
+    "opts": [
+      "1",
+      "5/6",
+      "7/6",
+      "2/3"
+    ],
+    "ans": 0,
+    "exp": "3/6+4/6−1/6=6/6=1"
+  },
+  {
+    "id": "e1_15",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tìm x: x/12 = 3/4",
+    "opts": [
+      "9",
+      "8",
+      "6",
+      "12"
+    ],
+    "ans": 0,
+    "exp": "x = 12 × 3/4 = 9"
+  },
+  {
+    "id": "e1_16",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tính: (3/5)² = ?",
+    "opts": [
+      "9/25",
+      "6/10",
+      "3/25",
+      "9/10"
+    ],
+    "ans": 0,
+    "exp": "Bình phương cả tử và mẫu: 9/25"
+  },
+  {
+    "id": "e1_17",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Sắp xếp tăng dần: 1/2, 2/3, 3/4",
+    "opts": [
+      "1/2, 2/3, 3/4",
+      "3/4, 2/3, 1/2",
+      "2/3, 1/2, 3/4",
+      "1/2, 3/4, 2/3"
+    ],
+    "ans": 0,
+    "exp": "0.5 < 0.666... < 0.75"
+  },
+  {
+    "id": "e1_18",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tính: 7/9 ÷ 14/27 = ?",
+    "opts": [
+      "3/2",
+      "2/3",
+      "1/2",
+      "7/14"
+    ],
+    "ans": 0,
+    "exp": "7/9 × 27/14 = 3/2"
+  },
+  {
+    "id": "e1_19",
+    "sk": 1,
+    "diff": "hard",
+    "q": "3/8 của 64 là?",
+    "opts": [
+      "24",
+      "16",
+      "32",
+      "20"
+    ],
+    "ans": 0,
+    "exp": "64 × 3/8 = 24"
+  },
+  {
+    "id": "e2_0",
+    "sk": 2,
+    "diff": "easy",
+    "q": "Tính: 3.75 + 1.8 = ?",
+    "opts": [
+      "5.55",
+      "5.45",
+      "4.95",
+      "5.75"
+    ],
+    "ans": 0,
+    "exp": "3.75 + 1.80 = 5.55"
+  },
+  {
+    "id": "e2_1",
+    "sk": 2,
+    "diff": "easy",
+    "q": "0.7 viết dưới dạng phân số là?",
+    "opts": [
+      "7/10",
+      "7/100",
+      "70/10",
+      "1/7"
+    ],
+    "ans": 0,
+    "exp": "0.7 = 7/10"
+  },
+  {
+    "id": "e2_2",
+    "sk": 2,
+    "diff": "easy",
+    "q": "Làm tròn 4.68 đến hàng phần mười được?",
+    "opts": [
+      "4.7",
+      "4.6",
+      "5.0",
+      "4.68"
+    ],
+    "ans": 0,
+    "exp": "Chữ số hàng phần trăm là 8 nên làm tròn lên 4.7"
+  },
+  {
+    "id": "e2_3",
+    "sk": 2,
+    "diff": "easy",
+    "q": "Tính: 2.5 + 0.4 = ?",
+    "opts": [
+      "2.9",
+      "2.1",
+      "2.54",
+      "6.5"
+    ],
+    "ans": 0,
+    "exp": "2.5 + 0.4 = 2.9"
+  },
+  {
+    "id": "e2_4",
+    "sk": 2,
+    "diff": "easy",
+    "q": "Số thập phân 0.03 đọc là?",
+    "opts": [
+      "ba phần trăm",
+      "ba phần mười",
+      "ba đơn vị",
+      "ba phần nghìn"
+    ],
+    "ans": 0,
+    "exp": "0.03 = 3/100, đọc là ba phần trăm"
+  },
+  {
+    "id": "e2_5",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Tính: 12.6 × 0.5 = ?",
+    "opts": [
+      "6.3",
+      "6.5",
+      "5.3",
+      "7.6"
+    ],
+    "ans": 0,
+    "exp": "Nhân 0.5 là lấy một nửa: 6.3"
+  },
+  {
+    "id": "e2_6",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Tính: 8.4 − 2.75 = ?",
+    "opts": [
+      "5.65",
+      "6.35",
+      "5.75",
+      "6.65"
+    ],
+    "ans": 0,
+    "exp": "8.40 − 2.75 = 5.65"
+  },
+  {
+    "id": "e2_7",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Số nào lớn nhất?",
+    "opts": [
+      "0.9",
+      "0.89",
+      "0.809",
+      "0.88"
+    ],
+    "ans": 0,
+    "exp": "0.9 = 0.900 lớn nhất"
+  },
+  {
+    "id": "e2_8",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Tính: 4.2 × 3 = ?",
+    "opts": [
+      "12.6",
+      "7.2",
+      "1.4",
+      "13.2"
+    ],
+    "ans": 0,
+    "exp": "4.2 × 3 = 12.6"
+  },
+  {
+    "id": "e2_9",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Tính: 7.5 ÷ 0.5 = ?",
+    "opts": [
+      "15",
+      "3.75",
+      "1.5",
+      "12"
+    ],
+    "ans": 0,
+    "exp": "Chia cho 0.5 là nhân đôi: 15"
+  },
+  {
+    "id": "e2_10",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Viết 35/100 dưới dạng thập phân",
+    "opts": [
+      "0.35",
+      "3.5",
+      "0.035",
+      "35.0"
+    ],
+    "ans": 0,
+    "exp": "35/100 = 0.35"
+  },
+  {
+    "id": "e2_11",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Làm tròn 12.345 đến hàng phần trăm",
+    "opts": [
+      "12.35",
+      "12.34",
+      "12.3",
+      "12.345"
+    ],
+    "ans": 0,
+    "exp": "Chữ số hàng phần nghìn là 5 nên làm tròn lên 12.35"
+  },
+  {
+    "id": "e2_12",
+    "sk": 2,
+    "diff": "hard",
+    "q": "5.04 ÷ 0.12 = ?",
+    "opts": [
+      "42",
+      "4.2",
+      "0.42",
+      "420"
+    ],
+    "ans": 0,
+    "exp": "Nhân cả hai số với 100: 504 ÷ 12 = 42"
+  },
+  {
+    "id": "e2_13",
+    "sk": 2,
+    "diff": "hard",
+    "q": "0.125 bằng phân số tối giản nào?",
+    "opts": [
+      "1/8",
+      "1/4",
+      "1/5",
+      "2/15"
+    ],
+    "ans": 0,
+    "exp": "0.125 = 125/1000 = 1/8"
+  },
+  {
+    "id": "e2_14",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 0.36 ÷ 0.09 = ?",
+    "opts": [
+      "4",
+      "0.4",
+      "40",
+      "3.6"
+    ],
+    "ans": 0,
+    "exp": "36 ÷ 9 = 4"
+  },
+  {
+    "id": "e2_15",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 1.25 × 0.8 = ?",
+    "opts": [
+      "1",
+      "0.1",
+      "10",
+      "1.2"
+    ],
+    "ans": 0,
+    "exp": "125×8=1000, đặt ba chữ số thập phân được 1.000"
+  },
+  {
+    "id": "e2_16",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Số nào gần 1 nhất?",
+    "opts": [
+      "0.98",
+      "0.89",
+      "1.12",
+      "0.75"
+    ],
+    "ans": 0,
+    "exp": "|1−0.98|=0.02 nhỏ nhất"
+  },
+  {
+    "id": "e2_17",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 2.4 × 0.25 = ?",
+    "opts": [
+      "0.6",
+      "6",
+      "0.06",
+      "1.2"
+    ],
+    "ans": 0,
+    "exp": "Nhân 0.25 là lấy 1/4; 2.4/4=0.6"
+  },
+  {
+    "id": "e2_18",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 10 − 3.456 = ?",
+    "opts": [
+      "6.544",
+      "7.456",
+      "6.654",
+      "13.456"
+    ],
+    "ans": 0,
+    "exp": "10.000 − 3.456 = 6.544"
+  },
+  {
+    "id": "e2_19",
+    "sk": 2,
+    "diff": "hard",
+    "q": "0.0009 viết dưới dạng phân số thập phân là?",
+    "opts": [
+      "9/10000",
+      "9/1000",
+      "9/100",
+      "9/10"
+    ],
+    "ans": 0,
+    "exp": "0.0009 = 9/10000"
+  },
+  {
+    "id": "e3_0",
+    "sk": 3,
+    "diff": "easy",
+    "q": "35% của 200 = ?",
+    "opts": [
+      "70",
+      "35",
+      "65",
+      "80"
+    ],
+    "ans": 0,
+    "exp": "200 × 35% = 70"
+  },
+  {
+    "id": "e3_1",
+    "sk": 3,
+    "diff": "easy",
+    "q": "Tỉ số 3:5 có tổng phần là?",
+    "opts": [
+      "8",
+      "15",
+      "2",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "3 + 5 = 8 phần"
+  },
+  {
+    "id": "e3_2",
+    "sk": 3,
+    "diff": "easy",
+    "q": "20% viết dưới dạng thập phân là?",
+    "opts": [
+      "0.2",
+      "2",
+      "0.02",
+      "20"
+    ],
+    "ans": 0,
+    "exp": "20% = 20/100 = 0.2"
+  },
+  {
+    "id": "e3_3",
+    "sk": 3,
+    "diff": "easy",
+    "q": "50% của 80 là?",
+    "opts": [
+      "40",
+      "50",
+      "30",
+      "60"
+    ],
+    "ans": 0,
+    "exp": "80 × 0.5 = 40"
+  },
+  {
+    "id": "e3_4",
+    "sk": 3,
+    "diff": "easy",
+    "q": "Tỉ số 4:1 có tổng phần là?",
+    "opts": [
+      "5",
+      "4",
+      "3",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "4+1=5 phần"
+  },
+  {
+    "id": "e3_5",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Giá tăng 120→150, tăng mấy %?",
+    "opts": [
+      "25%",
+      "20%",
+      "30%",
+      "15%"
+    ],
+    "ans": 0,
+    "exp": "Mức tăng là 30; 30/120 × 100 = 25%"
+  },
+  {
+    "id": "e3_6",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Tìm x biết x/60 = 25%",
+    "opts": [
+      "15",
+      "20",
+      "25",
+      "30"
+    ],
+    "ans": 0,
+    "exp": "x = 60 × 0.25 = 15"
+  },
+  {
+    "id": "e3_7",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Tỉ lệ nam:nữ = 2:3, lớp 40 học sinh. Số nữ là?",
+    "opts": [
+      "24",
+      "16",
+      "20",
+      "26"
+    ],
+    "ans": 0,
+    "exp": "Nữ chiếm 3/5 của 40 = 24"
+  },
+  {
+    "id": "e3_8",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Một áo giá 300 nghìn giảm 10%. Giá mới là?",
+    "opts": [
+      "270 nghìn",
+      "290 nghìn",
+      "330 nghìn",
+      "30 nghìn"
+    ],
+    "ans": 0,
+    "exp": "Giảm 10% là giảm 30 nghìn, còn 270 nghìn"
+  },
+  {
+    "id": "e3_9",
+    "sk": 3,
+    "diff": "medium",
+    "q": "12 là bao nhiêu phần trăm của 48?",
+    "opts": [
+      "25%",
+      "20%",
+      "30%",
+      "40%"
+    ],
+    "ans": 0,
+    "exp": "12/48=1/4=25%"
+  },
+  {
+    "id": "e3_10",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Tỉ lệ bản đồ 1:1000, 3cm trên bản đồ là ngoài thực tế?",
+    "opts": [
+      "30m",
+      "3m",
+      "300m",
+      "3000m"
+    ],
+    "ans": 0,
+    "exp": "3cm×1000=3000cm=30m"
+  },
+  {
+    "id": "e3_11",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Nếu 5 cái bút giá 40 nghìn, 8 cái giá bao nhiêu?",
+    "opts": [
+      "64 nghìn",
+      "60 nghìn",
+      "80 nghìn",
+      "48 nghìn"
+    ],
+    "ans": 0,
+    "exp": "Một bút 8 nghìn, 8 bút là 64 nghìn"
+  },
+  {
+    "id": "e3_12",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Sau giảm 20% còn 480. Giá gốc?",
+    "opts": [
+      "600",
+      "560",
+      "580",
+      "620"
+    ],
+    "ans": 0,
+    "exp": "Giá sau giảm là 80%, nên giá gốc = 480/0.8 = 600"
+  },
+  {
+    "id": "e3_13",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Một khoản tăng 10% rồi giảm 10%. Kết quả so với ban đầu?",
+    "opts": [
+      "Giảm 1%",
+      "Không đổi",
+      "Tăng 1%",
+      "Giảm 10%"
+    ],
+    "ans": 0,
+    "exp": "1.1 × 0.9 = 0.99, giảm 1%"
+  },
+  {
+    "id": "e3_14",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Lãi 8% của 2.000.000 đồng là?",
+    "opts": [
+      "160.000 đồng",
+      "80.000 đồng",
+      "200.000 đồng",
+      "1.600.000 đồng"
+    ],
+    "ans": 0,
+    "exp": "2.000.000 × 0.08 = 160.000"
+  },
+  {
+    "id": "e3_15",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Một lớp có 45 học sinh, 60% là nữ. Số nam là?",
+    "opts": [
+      "18",
+      "27",
+      "15",
+      "20"
+    ],
+    "ans": 0,
+    "exp": "Nữ 27, nam 45−27=18"
+  },
+  {
+    "id": "e3_16",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Hai số theo tỉ lệ 2:5, tổng 70. Số lớn là?",
+    "opts": [
+      "50",
+      "20",
+      "35",
+      "40"
+    ],
+    "ans": 0,
+    "exp": "Tổng 7 phần, mỗi phần 10, số lớn 5 phần = 50"
+  },
+  {
+    "id": "e3_17",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Giá sau VAT 10% là 220. Giá trước VAT là?",
+    "opts": [
+      "200",
+      "210",
+      "198",
+      "242"
+    ],
+    "ans": 0,
+    "exp": "Giá trước VAT = 220/1.1 = 200"
+  },
+  {
+    "id": "e3_18",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Nếu A:B=3:4 và B:C=2:5 thì A:C = ?",
+    "opts": [
+      "3:10",
+      "6:20",
+      "2:5",
+      "3:5"
+    ],
+    "ans": 0,
+    "exp": "Quy đồng B: A:B=6:8, B:C=8:20 nên A:C=6:20=3:10"
+  },
+  {
+    "id": "e3_19",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Một số giảm 30% còn 84. Số ban đầu là?",
+    "opts": [
+      "120",
+      "110",
+      "100",
+      "130"
+    ],
+    "ans": 0,
+    "exp": "84 là 70%, ban đầu = 84/0.7 = 120"
+  },
+  {
+    "id": "e4_0",
+    "sk": 4,
+    "diff": "easy",
+    "q": "3x = 21 → x = ?",
+    "opts": [
+      "7",
+      "6",
+      "8",
+      "9"
+    ],
+    "ans": 0,
+    "exp": "x = 21 ÷ 3 = 7"
+  },
+  {
+    "id": "e4_1",
+    "sk": 4,
+    "diff": "easy",
+    "q": "Nếu a=2, b=5 thì a+b = ?",
+    "opts": [
+      "7",
+      "10",
+      "3",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "2 + 5 = 7"
+  },
+  {
+    "id": "e4_2",
+    "sk": 4,
+    "diff": "easy",
+    "q": "Thu gọn: x + x + x = ?",
+    "opts": [
+      "3x",
+      "x³",
+      "x+3",
+      "2x"
+    ],
+    "ans": 0,
+    "exp": "Ba hạng tử x cộng lại thành 3x"
+  },
+  {
+    "id": "e4_3",
+    "sk": 4,
+    "diff": "easy",
+    "q": "Nếu x=4 thì 2x+1 = ?",
+    "opts": [
+      "9",
+      "8",
+      "7",
+      "10"
+    ],
+    "ans": 0,
+    "exp": "2×4+1=9"
+  },
+  {
+    "id": "e4_4",
+    "sk": 4,
+    "diff": "easy",
+    "q": "Hạng tử đồng dạng với 5a là?",
+    "opts": [
+      "-2a",
+      "5b",
+      "a²",
+      "2ab"
+    ],
+    "ans": 0,
+    "exp": "Cùng phần biến a nên đồng dạng"
+  },
+  {
+    "id": "e4_5",
+    "sk": 4,
+    "diff": "medium",
+    "q": "4a+3b−2a+b = ?",
+    "opts": [
+      "2a+4b",
+      "6a+4b",
+      "2a+2b",
+      "6a+2b"
+    ],
+    "ans": 0,
+    "exp": "Gộp hạng tử đồng dạng: 2a + 4b"
+  },
+  {
+    "id": "e4_6",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Thay x=3 vào 2x²−1 được?",
+    "opts": [
+      "17",
+      "11",
+      "13",
+      "18"
+    ],
+    "ans": 0,
+    "exp": "2×9−1 = 17"
+  },
+  {
+    "id": "e4_7",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Thu gọn: 5m−2n+3m+n = ?",
+    "opts": [
+      "8m−n",
+      "2m−n",
+      "8m−3n",
+      "5m+n"
+    ],
+    "ans": 0,
+    "exp": "5m+3m=8m và -2n+n=-n"
+  },
+  {
+    "id": "e4_8",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Khai triển: 2(x+3) = ?",
+    "opts": [
+      "2x+6",
+      "2x+3",
+      "x+6",
+      "5x"
+    ],
+    "ans": 0,
+    "exp": "Phân phối 2 vào ngoặc"
+  },
+  {
+    "id": "e4_9",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Thu gọn: 3x² + 2x − x² + 5x = ?",
+    "opts": [
+      "2x²+7x",
+      "4x²+7x",
+      "2x²+3x",
+      "3x²+7x"
+    ],
+    "ans": 0,
+    "exp": "3x²−x²=2x² và 2x+5x=7x"
+  },
+  {
+    "id": "e4_10",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Nếu p=−2 thì p²+3p = ?",
+    "opts": [
+      "-2",
+      "10",
+      "2",
+      "-10"
+    ],
+    "ans": 0,
+    "exp": "4−6=-2"
+  },
+  {
+    "id": "e4_11",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Biểu thức nào là đơn thức?",
+    "opts": [
+      "-3x²y",
+      "x+1",
+      "2/x",
+      "x²+2x"
+    ],
+    "ans": 0,
+    "exp": "-3x²y là một tích của số và biến"
+  },
+  {
+    "id": "e4_12",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Khai triển: (2x+3)² = ?",
+    "opts": [
+      "4x²+12x+9",
+      "4x²+6x+9",
+      "2x²+12x+9",
+      "4x²+9"
+    ],
+    "ans": 0,
+    "exp": "(2x+3)² = 4x² + 12x + 9"
+  },
+  {
+    "id": "e4_13",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Phân tích: 6x + 9 = ?",
+    "opts": [
+      "3(2x+3)",
+      "6(x+9)",
+      "9(x+1)",
+      "x(6+9)"
+    ],
+    "ans": 0,
+    "exp": "Nhân tử chung là 3"
+  },
+  {
+    "id": "e4_14",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Khai triển: (x−4)(x+4) = ?",
+    "opts": [
+      "x²−16",
+      "x²+16",
+      "x²−8x+16",
+      "x²+8x+16"
+    ],
+    "ans": 0,
+    "exp": "Hiệu hai bình phương"
+  },
+  {
+    "id": "e4_15",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Thu gọn: 2(x−3)+4(x+1) = ?",
+    "opts": [
+      "6x−2",
+      "6x+2",
+      "2x−2",
+      "6x−8"
+    ],
+    "ans": 0,
+    "exp": "2x−6+4x+4=6x−2"
+  },
+  {
+    "id": "e4_16",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Phân tích: x²+2x = ?",
+    "opts": [
+      "x(x+2)",
+      "x²(1+2)",
+      "2x(x+1)",
+      "x+2"
+    ],
+    "ans": 0,
+    "exp": "Nhân tử chung là x"
+  },
+  {
+    "id": "e4_17",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Nếu 2a−b=5 và b=3 thì a = ?",
+    "opts": [
+      "4",
+      "1",
+      "5",
+      "8"
+    ],
+    "ans": 0,
+    "exp": "2a−3=5 nên 2a=8, a=4"
+  },
+  {
+    "id": "e4_18",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Rút gọn: (a+b)−(a−b) = ?",
+    "opts": [
+      "2b",
+      "2a",
+      "0",
+      "a+b"
+    ],
+    "ans": 0,
+    "exp": "a+b−a+b=2b"
+  },
+  {
+    "id": "e4_19",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Giá trị của x²−y² khi x=5,y=3 là?",
+    "opts": [
+      "16",
+      "34",
+      "8",
+      "25"
+    ],
+    "ans": 0,
+    "exp": "25−9=16"
+  },
+  {
+    "id": "e5_0",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: 2x + 5 = 13",
+    "opts": [
+      "x=4",
+      "x=3",
+      "x=5",
+      "x=9"
+    ],
+    "ans": 0,
+    "exp": "2x = 8 nên x = 4"
+  },
+  {
+    "id": "e5_1",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: x − 7 = 12",
+    "opts": [
+      "x=19",
+      "x=5",
+      "x=84",
+      "x=-19"
+    ],
+    "ans": 0,
+    "exp": "x = 12 + 7 = 19"
+  },
+  {
+    "id": "e5_2",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: 5x = 35",
+    "opts": [
+      "x=7",
+      "x=5",
+      "x=30",
+      "x=40"
+    ],
+    "ans": 0,
+    "exp": "x = 35 ÷ 5 = 7"
+  },
+  {
+    "id": "e5_3",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: x + 9 = 14",
+    "opts": [
+      "x=5",
+      "x=23",
+      "x=6",
+      "x=-5"
+    ],
+    "ans": 0,
+    "exp": "x=14−9=5"
+  },
+  {
+    "id": "e5_4",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: x/4 = 6",
+    "opts": [
+      "x=24",
+      "x=10",
+      "x=2",
+      "x=12"
+    ],
+    "ans": 0,
+    "exp": "x=6×4=24"
+  },
+  {
+    "id": "e5_5",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 3x−7 = x+9",
+    "opts": [
+      "x=8",
+      "x=7",
+      "x=6",
+      "x=9"
+    ],
+    "ans": 0,
+    "exp": "2x = 16 nên x = 8"
+  },
+  {
+    "id": "e5_6",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 4(x−2)=12",
+    "opts": [
+      "x=5",
+      "x=3",
+      "x=4",
+      "x=6"
+    ],
+    "ans": 0,
+    "exp": "x−2=3 nên x=5"
+  },
+  {
+    "id": "e5_7",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 7−2x=1",
+    "opts": [
+      "x=3",
+      "x=-3",
+      "x=4",
+      "x=2"
+    ],
+    "ans": 0,
+    "exp": "-2x = -6 nên x = 3"
+  },
+  {
+    "id": "e5_8",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 2x + 3 = 17",
+    "opts": [
+      "x=7",
+      "x=10",
+      "x=6",
+      "x=8"
+    ],
+    "ans": 0,
+    "exp": "2x=14 nên x=7"
+  },
+  {
+    "id": "e5_9",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 5x − 4 = 2x + 11",
+    "opts": [
+      "x=5",
+      "x=3",
+      "x=7",
+      "x=15"
+    ],
+    "ans": 0,
+    "exp": "3x=15 nên x=5"
+  },
+  {
+    "id": "e5_10",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 6 − x = 10",
+    "opts": [
+      "x=-4",
+      "x=4",
+      "x=16",
+      "x=-16"
+    ],
+    "ans": 0,
+    "exp": "-x=4 nên x=-4"
+  },
+  {
+    "id": "e5_11",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: (x/2)+3=9",
+    "opts": [
+      "x=12",
+      "x=6",
+      "x=18",
+      "x=3"
+    ],
+    "ans": 0,
+    "exp": "x/2=6 nên x=12"
+  },
+  {
+    "id": "e5_12",
+    "sk": 5,
+    "diff": "hard",
+    "q": "(x+2)/3 = (x−1)/2 → x = ?",
+    "opts": [
+      "x=7",
+      "x=8",
+      "x=5",
+      "x=4"
+    ],
+    "ans": 0,
+    "exp": "2(x+2)=3(x−1) nên x=7"
+  },
+  {
+    "id": "e5_13",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 0.5x + 3 = 2x − 6",
+    "opts": [
+      "x=6",
+      "x=4",
+      "x=8",
+      "x=9"
+    ],
+    "ans": 0,
+    "exp": "9 = 1.5x nên x = 6"
+  },
+  {
+    "id": "e5_14",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 2(3x−1)=4x+10",
+    "opts": [
+      "x=6",
+      "x=4",
+      "x=8",
+      "x=5"
+    ],
+    "ans": 0,
+    "exp": "6x−2=4x+10 nên 2x=12, x=6"
+  },
+  {
+    "id": "e5_15",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: (2x−3)/5 = 3",
+    "opts": [
+      "x=9",
+      "x=6",
+      "x=12",
+      "x=15"
+    ],
+    "ans": 0,
+    "exp": "2x−3=15 nên x=9"
+  },
+  {
+    "id": "e5_16",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 3(x+1)−2(x−4)=15",
+    "opts": [
+      "x=4",
+      "x=3",
+      "x=5",
+      "x=6"
+    ],
+    "ans": 0,
+    "exp": "3x+3−2x+8=15 nên x+11=15, x=4"
+  },
+  {
+    "id": "e5_17",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 4−(x−2)=9",
+    "opts": [
+      "x=-3",
+      "x=3",
+      "x=7",
+      "x=-7"
+    ],
+    "ans": 0,
+    "exp": "6−x=9 nên -x=3, x=-3"
+  },
+  {
+    "id": "e5_18",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 2/3 x = 10",
+    "opts": [
+      "x=15",
+      "x=20/3",
+      "x=12",
+      "x=30"
+    ],
+    "ans": 0,
+    "exp": "x = 10 × 3/2 = 15"
+  },
+  {
+    "id": "e5_19",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Tuổi An gấp đôi Bình, tổng 24. Tuổi An?",
+    "opts": [
+      "16",
+      "8",
+      "12",
+      "18"
+    ],
+    "ans": 0,
+    "exp": "Nếu Bình x thì An 2x, 3x=24, An=16"
+  },
+  {
+    "id": "e6_0",
+    "sk": 6,
+    "diff": "easy",
+    "q": "2x < 10 → ?",
+    "opts": [
+      "x<5",
+      "x>5",
+      "x≤5",
+      "x≥5"
+    ],
+    "ans": 0,
+    "exp": "Chia hai vế cho 2 được x<5"
+  },
+  {
+    "id": "e6_1",
+    "sk": 6,
+    "diff": "easy",
+    "q": "x + 4 ≥ 9 → ?",
+    "opts": [
+      "x≥5",
+      "x≤5",
+      "x>13",
+      "x≥13"
+    ],
+    "ans": 0,
+    "exp": "Trừ 4 hai vế được x≥5"
+  },
+  {
+    "id": "e6_2",
+    "sk": 6,
+    "diff": "easy",
+    "q": "x − 3 < 2 → ?",
+    "opts": [
+      "x<5",
+      "x>5",
+      "x<−1",
+      "x≤5"
+    ],
+    "ans": 0,
+    "exp": "Cộng 3 hai vế được x<5"
+  },
+  {
+    "id": "e6_3",
+    "sk": 6,
+    "diff": "easy",
+    "q": "x/2 ≤ 4 → ?",
+    "opts": [
+      "x≤8",
+      "x≥8",
+      "x≤2",
+      "x≥2"
+    ],
+    "ans": 0,
+    "exp": "Nhân hai vế với 2 được x≤8"
+  },
+  {
+    "id": "e6_4",
+    "sk": 6,
+    "diff": "easy",
+    "q": "x > -1 có nghiệm nào?",
+    "opts": [
+      "0",
+      "-2",
+      "-1",
+      "-3"
+    ],
+    "ans": 0,
+    "exp": "0 lớn hơn -1"
+  },
+  {
+    "id": "e6_5",
+    "sk": 6,
+    "diff": "medium",
+    "q": "3x−4 ≥ 8 → ?",
+    "opts": [
+      "x≥4",
+      "x≥3",
+      "x>4",
+      "x≤4"
+    ],
+    "ans": 0,
+    "exp": "3x≥12 nên x≥4"
+  },
+  {
+    "id": "e6_6",
+    "sk": 6,
+    "diff": "medium",
+    "q": "-2x > 6 → ?",
+    "opts": [
+      "x<−3",
+      "x>−3",
+      "x<3",
+      "x>3"
+    ],
+    "ans": 0,
+    "exp": "Chia cho số âm phải đổi chiều: x<−3"
+  },
+  {
+    "id": "e6_7",
+    "sk": 6,
+    "diff": "medium",
+    "q": "5−x ≤ 2 → ?",
+    "opts": [
+      "x≥3",
+      "x≤3",
+      "x≥7",
+      "x≤7"
+    ],
+    "ans": 0,
+    "exp": "-x≤-3 nên x≥3"
+  },
+  {
+    "id": "e6_8",
+    "sk": 6,
+    "diff": "medium",
+    "q": "4x+1 < 13 → ?",
+    "opts": [
+      "x<3",
+      "x>3",
+      "x≤3",
+      "x<4"
+    ],
+    "ans": 0,
+    "exp": "4x<12 nên x<3"
+  },
+  {
+    "id": "e6_9",
+    "sk": 6,
+    "diff": "medium",
+    "q": "2x−5 ≥ x+1 → ?",
+    "opts": [
+      "x≥6",
+      "x≤6",
+      "x>4",
+      "x≤4"
+    ],
+    "ans": 0,
+    "exp": "x≥6"
+  },
+  {
+    "id": "e6_10",
+    "sk": 6,
+    "diff": "medium",
+    "q": "-x + 2 < 5 → ?",
+    "opts": [
+      "x>-3",
+      "x<3",
+      "x<-3",
+      "x>3"
+    ],
+    "ans": 0,
+    "exp": "-x<3, đổi chiều khi nhân -1: x>-3"
+  },
+  {
+    "id": "e6_11",
+    "sk": 6,
+    "diff": "medium",
+    "q": "3(x−1) ≤ 9 → ?",
+    "opts": [
+      "x≤4",
+      "x≥4",
+      "x≤3",
+      "x≥3"
+    ],
+    "ans": 0,
+    "exp": "x−1≤3 nên x≤4"
+  },
+  {
+    "id": "e6_12",
+    "sk": 6,
+    "diff": "hard",
+    "q": "|x−3| ≤ 5 → ?",
+    "opts": [
+      "−2≤x≤8",
+      "x≤8",
+      "x≥−2",
+      "|x|≤5"
+    ],
+    "ans": 0,
+    "exp": "|x−3|≤5 tương đương -5≤x−3≤5"
+  },
+  {
+    "id": "e6_13",
+    "sk": 6,
+    "diff": "hard",
+    "q": "2x+1 < x+6 và x≥0 → ?",
+    "opts": [
+      "0≤x<5",
+      "x<5",
+      "x≥0",
+      "x>5"
+    ],
+    "ans": 0,
+    "exp": "Từ 2x+1<x+6 có x<5, kết hợp x≥0"
+  },
+  {
+    "id": "e6_14",
+    "sk": 6,
+    "diff": "hard",
+    "q": "|x| < 4 → ?",
+    "opts": [
+      "-4<x<4",
+      "x<4",
+      "x>-4",
+      "x≤4"
+    ],
+    "ans": 0,
+    "exp": "Khoảng cách từ x đến 0 nhỏ hơn 4"
+  },
+  {
+    "id": "e6_15",
+    "sk": 6,
+    "diff": "hard",
+    "q": "-3x+6 ≤ 0 → ?",
+    "opts": [
+      "x≥2",
+      "x≤2",
+      "x≥-2",
+      "x≤-2"
+    ],
+    "ans": 0,
+    "exp": "-3x≤-6, chia -3 đổi chiều: x≥2"
+  },
+  {
+    "id": "e6_16",
+    "sk": 6,
+    "diff": "hard",
+    "q": "1 < x + 2 ≤ 5 → ?",
+    "opts": [
+      "-1<x≤3",
+      "x≤3",
+      "x>-1",
+      "1<x≤5"
+    ],
+    "ans": 0,
+    "exp": "Trừ 2 cả ba vế"
+  },
+  {
+    "id": "e6_17",
+    "sk": 6,
+    "diff": "hard",
+    "q": "(x−1)/2 > 3 → ?",
+    "opts": [
+      "x>7",
+      "x>5",
+      "x<7",
+      "x≥7"
+    ],
+    "ans": 0,
+    "exp": "x−1>6 nên x>7"
+  },
+  {
+    "id": "e6_18",
+    "sk": 6,
+    "diff": "hard",
+    "q": "2−3x ≥ 11 → ?",
+    "opts": [
+      "x≤-3",
+      "x≥-3",
+      "x≤3",
+      "x≥3"
+    ],
+    "ans": 0,
+    "exp": "-3x≥9, chia -3 đổi chiều: x≤-3"
+  },
+  {
+    "id": "e6_19",
+    "sk": 6,
+    "diff": "hard",
+    "q": "x thỏa x<2 và x>-5 là?",
+    "opts": [
+      "-5<x<2",
+      "x<2",
+      "x>-5",
+      "x≤2"
+    ],
+    "ans": 0,
+    "exp": "Giao hai điều kiện là -5<x<2"
+  },
+  {
+    "id": "e7_0",
+    "sk": 7,
+    "diff": "easy",
+    "q": "y=2x+1, x=3 → y=?",
+    "opts": [
+      "7",
+      "6",
+      "8",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "y = 2×3 + 1 = 7"
+  },
+  {
+    "id": "e7_1",
+    "sk": 7,
+    "diff": "easy",
+    "q": "Hàm y=−3x+2 có hệ số góc là?",
+    "opts": [
+      "−3",
+      "2",
+      "3",
+      "−2"
+    ],
+    "ans": 0,
+    "exp": "Hệ số góc là hệ số của x"
+  },
+  {
+    "id": "e7_2",
+    "sk": 7,
+    "diff": "easy",
+    "q": "Đường thẳng y=4x đi qua điểm nào?",
+    "opts": [
+      "(1,4)",
+      "(4,1)",
+      "(0,4)",
+      "(2,4)"
+    ],
+    "ans": 0,
+    "exp": "Với x=1 thì y=4"
+  },
+  {
+    "id": "e7_3",
+    "sk": 7,
+    "diff": "easy",
+    "q": "Trong y=5x−2, tung độ gốc là?",
+    "opts": [
+      "-2",
+      "5",
+      "2",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Tung độ gốc là b trong y=ax+b"
+  },
+  {
+    "id": "e7_4",
+    "sk": 7,
+    "diff": "easy",
+    "q": "Hàm y=0x+3 là đường thẳng như thế nào?",
+    "opts": [
+      "Nằm ngang",
+      "Thẳng đứng",
+      "Đi qua gốc",
+      "Không là đường thẳng"
+    ],
+    "ans": 0,
+    "exp": "y=3 là đường thẳng nằm ngang"
+  },
+  {
+    "id": "e7_5",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Hệ số góc qua (1,3)→(3,7)?",
+    "opts": [
+      "2",
+      "1",
+      "3",
+      "4"
+    ],
+    "ans": 0,
+    "exp": "k = (7−3)/(3−1)=2"
+  },
+  {
+    "id": "e7_6",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Đường thẳng y=2x+5 cắt trục Oy tại?",
+    "opts": [
+      "5",
+      "2",
+      "−5",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Tung độ gốc là 5"
+  },
+  {
+    "id": "e7_7",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Đường thẳng qua (0,1) và có hệ số góc 3 là?",
+    "opts": [
+      "y=3x+1",
+      "y=x+3",
+      "y=3x",
+      "y=x+1"
+    ],
+    "ans": 0,
+    "exp": "Dạng y=kx+b với k=3, b=1"
+  },
+  {
+    "id": "e7_8",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Đường y=-x+4 cắt Ox tại x bằng?",
+    "opts": [
+      "4",
+      "-4",
+      "1",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Cho y=0: -x+4=0 nên x=4"
+  },
+  {
+    "id": "e7_9",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Hai điểm (0,2), (2,6) cho đường thẳng nào?",
+    "opts": [
+      "y=2x+2",
+      "y=x+2",
+      "y=2x",
+      "y=3x+2"
+    ],
+    "ans": 0,
+    "exp": "Hệ số góc 2, tung độ gốc 2"
+  },
+  {
+    "id": "e7_10",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Hàm y=3x−1 tại x=−1 có y bằng?",
+    "opts": [
+      "-4",
+      "2",
+      "4",
+      "-2"
+    ],
+    "ans": 0,
+    "exp": "3×(-1)-1=-4"
+  },
+  {
+    "id": "e7_11",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Đường thẳng song song y=5x+1 có hệ số góc?",
+    "opts": [
+      "5",
+      "1",
+      "-5",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Đường song song có cùng hệ số góc"
+  },
+  {
+    "id": "e7_12",
+    "sk": 7,
+    "diff": "hard",
+    "q": "y=2x+1 và y=2x−3 quan hệ?",
+    "opts": [
+      "Song song",
+      "Cắt nhau",
+      "Trùng",
+      "Vuông góc"
+    ],
+    "ans": 0,
+    "exp": "Hai đường có cùng hệ số góc 2 và tung độ gốc khác nhau"
+  },
+  {
+    "id": "e7_13",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Giao điểm của y=x+1 và y=−x+5 có x bằng?",
+    "opts": [
+      "2",
+      "3",
+      "4",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "x+1 = -x+5 nên 2x=4, x=2"
+  },
+  {
+    "id": "e7_14",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Đường thẳng qua (1,2) và (3,8) có hệ số góc?",
+    "opts": [
+      "3",
+      "2",
+      "4",
+      "6"
+    ],
+    "ans": 0,
+    "exp": "(8−2)/(3−1)=3"
+  },
+  {
+    "id": "e7_15",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Tìm b để y=2x+b đi qua (3,10)",
+    "opts": [
+      "4",
+      "2",
+      "6",
+      "10"
+    ],
+    "ans": 0,
+    "exp": "10=2×3+b nên b=4"
+  },
+  {
+    "id": "e7_16",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Hai đường y=3x+1 và y=ax−2 song song khi a=?",
+    "opts": [
+      "3",
+      "1",
+      "-3",
+      "2"
+    ],
+    "ans": 0,
+    "exp": "Cùng hệ số góc thì a=3"
+  },
+  {
+    "id": "e7_17",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Đường y=-2x+6 cắt Ox tại điểm nào?",
+    "opts": [
+      "(3,0)",
+      "(0,6)",
+      "(-3,0)",
+      "(0,3)"
+    ],
+    "ans": 0,
+    "exp": "Cho y=0: -2x+6=0 nên x=3"
+  },
+  {
+    "id": "e7_18",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Giao điểm y=2x và y=x+3 có tọa độ?",
+    "opts": [
+      "(3,6)",
+      "(6,3)",
+      "(2,4)",
+      "(1,2)"
+    ],
+    "ans": 0,
+    "exp": "2x=x+3 nên x=3, y=6"
+  },
+  {
+    "id": "e7_19",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Đường thẳng vuông góc với y=2x+1 có hệ số góc?",
+    "opts": [
+      "-1/2",
+      "2",
+      "1/2",
+      "-2"
+    ],
+    "ans": 0,
+    "exp": "Hệ số góc vuông góc có tích bằng -1"
+  },
+  {
+    "id": "e8_0",
+    "sk": 8,
+    "diff": "easy",
+    "q": "x²−4 = ?",
+    "opts": [
+      "(x−2)(x+2)",
+      "(x−2)²",
+      "(x+2)²",
+      "x(x−4)"
+    ],
+    "ans": 0,
+    "exp": "Hiệu hai bình phương: a²−b²=(a−b)(a+b)"
+  },
+  {
+    "id": "e8_1",
+    "sk": 8,
+    "diff": "easy",
+    "q": "Bậc của đa thức 3x²+2x−1 là?",
+    "opts": [
+      "2",
+      "3",
+      "1",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Số mũ lớn nhất của x là 2"
+  },
+  {
+    "id": "e8_2",
+    "sk": 8,
+    "diff": "easy",
+    "q": "Hệ số tự do của x²−5x+6 là?",
+    "opts": [
+      "6",
+      "−5",
+      "1",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Hạng tử không chứa x là 6"
+  },
+  {
+    "id": "e8_3",
+    "sk": 8,
+    "diff": "easy",
+    "q": "Đa thức 4x³−x+2 có bậc là?",
+    "opts": [
+      "3",
+      "4",
+      "2",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "Số mũ lớn nhất là 3"
+  },
+  {
+    "id": "e8_4",
+    "sk": 8,
+    "diff": "easy",
+    "q": "Thu gọn: x² + x² = ?",
+    "opts": [
+      "2x²",
+      "x⁴",
+      "2x⁴",
+      "x²"
+    ],
+    "ans": 0,
+    "exp": "Hai hạng tử đồng dạng cộng hệ số"
+  },
+  {
+    "id": "e8_5",
+    "sk": 8,
+    "diff": "medium",
+    "q": "x²+5x+6 = ?",
+    "opts": [
+      "(x+2)(x+3)",
+      "(x+1)(x+6)",
+      "(x+3)(x+4)",
+      "(x−2)(x−3)"
+    ],
+    "ans": 0,
+    "exp": "2 và 3 có tổng 5, tích 6"
+  },
+  {
+    "id": "e8_6",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Cộng: (2x²+3x) + (x²−x+1) = ?",
+    "opts": [
+      "3x²+2x+1",
+      "3x²+4x+1",
+      "x²+2x+1",
+      "3x²+3x+1"
+    ],
+    "ans": 0,
+    "exp": "Gộp hạng tử đồng dạng"
+  },
+  {
+    "id": "e8_7",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Nhân: x(x+5) = ?",
+    "opts": [
+      "x²+5x",
+      "2x+5",
+      "x²+5",
+      "5x²"
+    ],
+    "ans": 0,
+    "exp": "Phân phối x vào từng hạng tử"
+  },
+  {
+    "id": "e8_8",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Trừ: (5x²−2x) − (2x²+x) = ?",
+    "opts": [
+      "3x²−3x",
+      "7x²−x",
+      "3x²−x",
+      "7x²−3x"
+    ],
+    "ans": 0,
+    "exp": "5x²−2x−2x²−x=3x²−3x"
+  },
+  {
+    "id": "e8_9",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Nhân: (x+2)(x+3) = ?",
+    "opts": [
+      "x²+5x+6",
+      "x²+6x+5",
+      "x²+2x+3",
+      "2x²+5"
+    ],
+    "ans": 0,
+    "exp": "Dùng phân phối: x²+3x+2x+6"
+  },
+  {
+    "id": "e8_10",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Phân tích: x²−x = ?",
+    "opts": [
+      "x(x−1)",
+      "x(x+1)",
+      "x²(1−x)",
+      "x−1"
+    ],
+    "ans": 0,
+    "exp": "Nhân tử chung là x"
+  },
+  {
+    "id": "e8_11",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Giá trị của x²+2x+1 tại x=2 là?",
+    "opts": [
+      "9",
+      "5",
+      "7",
+      "4"
+    ],
+    "ans": 0,
+    "exp": "4+4+1=9"
+  },
+  {
+    "id": "e8_12",
+    "sk": 8,
+    "diff": "hard",
+    "q": "(x+y)³ = ?",
+    "opts": [
+      "x³+3x²y+3xy²+y³",
+      "x³+y³",
+      "x³+3xy+y³",
+      "3x²y+3xy²"
+    ],
+    "ans": 0,
+    "exp": "Công thức khai triển lập phương tổng"
+  },
+  {
+    "id": "e8_13",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Chia: (x²−9)/(x−3) với x≠3 được?",
+    "opts": [
+      "x+3",
+      "x−3",
+      "x²+3",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "x²−9=(x−3)(x+3)"
+  },
+  {
+    "id": "e8_14",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Phân tích: x²−6x+9 = ?",
+    "opts": [
+      "(x−3)²",
+      "(x+3)²",
+      "(x−9)(x+1)",
+      "x(x−6)+9"
+    ],
+    "ans": 0,
+    "exp": "Bình phương một hiệu"
+  },
+  {
+    "id": "e8_15",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Khai triển: (2x−1)(x+4) = ?",
+    "opts": [
+      "2x²+7x−4",
+      "2x²+8x−1",
+      "2x²−7x−4",
+      "2x²+7x+4"
+    ],
+    "ans": 0,
+    "exp": "2x²+8x−x−4=2x²+7x−4"
+  },
+  {
+    "id": "e8_16",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Phân tích: 4x²−25 = ?",
+    "opts": [
+      "(2x−5)(2x+5)",
+      "(4x−5)(x+5)",
+      "(2x−5)²",
+      "(x−5)(4x+5)"
+    ],
+    "ans": 0,
+    "exp": "Hiệu hai bình phương"
+  },
+  {
+    "id": "e8_17",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Bậc của đa thức 2x²y³ + xy là?",
+    "opts": [
+      "5",
+      "3",
+      "2",
+      "4"
+    ],
+    "ans": 0,
+    "exp": "Bậc hạng tử 2x²y³ là 2+3=5"
+  },
+  {
+    "id": "e8_18",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Hệ số của x² trong 3x³−5x²+7 là?",
+    "opts": [
+      "-5",
+      "3",
+      "7",
+      "2"
+    ],
+    "ans": 0,
+    "exp": "Hệ số đứng trước x² là -5"
+  },
+  {
+    "id": "e8_19",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Rút gọn: (x+1)² − (x−1)² = ?",
+    "opts": [
+      "4x",
+      "2",
+      "2x²+2",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Hiệu hai bình phương hoặc khai triển được 4x"
+  },
+  {
+    "id": "e9_0",
+    "sk": 9,
+    "diff": "easy",
+    "q": "x²−9=0 → x=?",
+    "opts": [
+      "x=±3",
+      "x=3",
+      "x=−3",
+      "x=9"
+    ],
+    "ans": 0,
+    "exp": "x²=9 nên x=±3"
+  },
+  {
+    "id": "e9_1",
+    "sk": 9,
+    "diff": "easy",
+    "q": "Phương trình x²=16 có nghiệm?",
+    "opts": [
+      "x=±4",
+      "x=4",
+      "x=−4",
+      "x=8"
+    ],
+    "ans": 0,
+    "exp": "Căn bậc hai của 16 là ±4"
+  },
+  {
+    "id": "e9_2",
+    "sk": 9,
+    "diff": "easy",
+    "q": "Hệ số a của 2x²+3x−5=0 là?",
+    "opts": [
+      "2",
+      "3",
+      "−5",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "a là hệ số của x²"
+  },
+  {
+    "id": "e9_3",
+    "sk": 9,
+    "diff": "easy",
+    "q": "Phương trình x²+4=0 có nghiệm thực không?",
+    "opts": [
+      "Không",
+      "Có 1",
+      "Có 2",
+      "Vô số"
+    ],
+    "ans": 0,
+    "exp": "x² không âm nên x²+4 không thể bằng 0"
+  },
+  {
+    "id": "e9_4",
+    "sk": 9,
+    "diff": "easy",
+    "q": "Với x²−1=0, nghiệm là?",
+    "opts": [
+      "x=±1",
+      "x=1",
+      "x=-1",
+      "x=0"
+    ],
+    "ans": 0,
+    "exp": "x²=1 nên x=±1"
+  },
+  {
+    "id": "e9_5",
+    "sk": 9,
+    "diff": "medium",
+    "q": "x²−5x+6=0 → x=?",
+    "opts": [
+      "x=2;x=3",
+      "x=1;x=6",
+      "x=−2;x=−3",
+      "x=5;x=6"
+    ],
+    "ans": 0,
+    "exp": "(x−2)(x−3)=0"
+  },
+  {
+    "id": "e9_6",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Δ của x²−4x+4=0 là?",
+    "opts": [
+      "0",
+      "4",
+      "8",
+      "16"
+    ],
+    "ans": 0,
+    "exp": "Δ = b²−4ac = 16−16 = 0"
+  },
+  {
+    "id": "e9_7",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Số nghiệm của x²+1=0 trong tập số thực?",
+    "opts": [
+      "0",
+      "1",
+      "2",
+      "Vô số"
+    ],
+    "ans": 0,
+    "exp": "x²≥0 nên x²+1 không thể bằng 0"
+  },
+  {
+    "id": "e9_8",
+    "sk": 9,
+    "diff": "medium",
+    "q": "x²+3x+2=0 có nghiệm?",
+    "opts": [
+      "x=-1; x=-2",
+      "x=1; x=2",
+      "x=-3; x=2",
+      "x=0; x=-2"
+    ],
+    "ans": 0,
+    "exp": "(x+1)(x+2)=0"
+  },
+  {
+    "id": "e9_9",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Δ của x²−2x−3=0 là?",
+    "opts": [
+      "16",
+      "4",
+      "8",
+      "12"
+    ],
+    "ans": 0,
+    "exp": "Δ=(-2)²−4×1×(-3)=16"
+  },
+  {
+    "id": "e9_10",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Tích hai nghiệm của x²−5x+6=0 là?",
+    "opts": [
+      "6",
+      "5",
+      "-5",
+      "-6"
+    ],
+    "ans": 0,
+    "exp": "Theo Viète, tích = c/a = 6"
+  },
+  {
+    "id": "e9_11",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Trục đối xứng của y=x²−4x+1 là?",
+    "opts": [
+      "x=2",
+      "x=-2",
+      "x=4",
+      "x=1"
+    ],
+    "ans": 0,
+    "exp": "x=-b/(2a)=4/2=2"
+  },
+  {
+    "id": "e9_12",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Δ của 2x²+3x−2=0 là?",
+    "opts": [
+      "25",
+      "17",
+      "9",
+      "16"
+    ],
+    "ans": 0,
+    "exp": "Δ = 3² − 4×2×(−2)=25"
+  },
+  {
+    "id": "e9_13",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Tổng hai nghiệm của x²−7x+10=0 là?",
+    "opts": [
+      "7",
+      "10",
+      "−7",
+      "−10"
+    ],
+    "ans": 0,
+    "exp": "Theo Viète, tổng nghiệm = -b/a = 7"
+  },
+  {
+    "id": "e9_14",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Giải: 2x²−8=0",
+    "opts": [
+      "x=±2",
+      "x=2",
+      "x=±4",
+      "x=4"
+    ],
+    "ans": 0,
+    "exp": "2x²=8 nên x²=4, x=±2"
+  },
+  {
+    "id": "e9_15",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Phương trình x²−6x+9=0 có nghiệm?",
+    "opts": [
+      "x=3 kép",
+      "x=±3",
+      "x=-3 kép",
+      "Không có"
+    ],
+    "ans": 0,
+    "exp": "(x−3)²=0 nên x=3 kép"
+  },
+  {
+    "id": "e9_16",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Đỉnh parabol y=x²−4x+5 có tung độ?",
+    "opts": [
+      "1",
+      "2",
+      "4",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "Đỉnh tại x=2, y=4−8+5=1"
+  },
+  {
+    "id": "e9_17",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Số nghiệm của x²−2x+5=0 là?",
+    "opts": [
+      "0",
+      "1",
+      "2",
+      "Vô số"
+    ],
+    "ans": 0,
+    "exp": "Δ=4−20=-16<0 nên không có nghiệm thực"
+  },
+  {
+    "id": "e9_18",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Nếu x1,x2 là nghiệm của x²+2x−8=0, tổng x1+x2 là?",
+    "opts": [
+      "-2",
+      "2",
+      "-8",
+      "8"
+    ],
+    "ans": 0,
+    "exp": "Theo Viète, tổng = -b/a = -2"
+  },
+  {
+    "id": "e9_19",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Giải: x²−x−12=0",
+    "opts": [
+      "x=4; x=-3",
+      "x=3; x=-4",
+      "x=6; x=-2",
+      "x=12; x=-1"
+    ],
+    "ans": 0,
+    "exp": "(x−4)(x+3)=0"
+  },
+  {
+    "id": "e10_0",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Chu vi tròn r=5cm (π≈3.14)?",
+    "opts": [
+      "31.4cm",
+      "78.5cm",
+      "25cm",
+      "15.7cm"
+    ],
+    "ans": 0,
+    "exp": "C = 2πr = 31.4cm"
+  },
+  {
+    "id": "e10_1",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Tổng ba góc trong tam giác là?",
+    "opts": [
+      "180°",
+      "90°",
+      "360°",
+      "120°"
+    ],
+    "ans": 0,
+    "exp": "Tổng ba góc tam giác bằng 180°"
+  },
+  {
+    "id": "e10_2",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Diện tích hình chữ nhật dài 7, rộng 4 là?",
+    "opts": [
+      "28",
+      "22",
+      "11",
+      "14"
+    ],
+    "ans": 0,
+    "exp": "S = dài × rộng = 7×4=28"
+  },
+  {
+    "id": "e10_3",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Chu vi hình vuông cạnh 6 là?",
+    "opts": [
+      "24",
+      "36",
+      "12",
+      "18"
+    ],
+    "ans": 0,
+    "exp": "Chu vi = 4×6=24"
+  },
+  {
+    "id": "e10_4",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Góc vuông có số đo?",
+    "opts": [
+      "90°",
+      "180°",
+      "60°",
+      "45°"
+    ],
+    "ans": 0,
+    "exp": "Góc vuông bằng 90°"
+  },
+  {
+    "id": "e10_5",
+    "sk": 10,
+    "diff": "medium",
+    "q": "S tam giác đáy 8, cao 6?",
+    "opts": [
+      "24cm²",
+      "48cm²",
+      "12cm²",
+      "36cm²"
+    ],
+    "ans": 0,
+    "exp": "S = 1/2 × 8 × 6 = 24"
+  },
+  {
+    "id": "e10_6",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Góc kề bù với 65° là?",
+    "opts": [
+      "115°",
+      "25°",
+      "125°",
+      "105°"
+    ],
+    "ans": 0,
+    "exp": "Hai góc kề bù có tổng 180°"
+  },
+  {
+    "id": "e10_7",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Đường kính hình tròn có bán kính 9 là?",
+    "opts": [
+      "18",
+      "9",
+      "28.26",
+      "81"
+    ],
+    "ans": 0,
+    "exp": "Đường kính = 2r = 18"
+  },
+  {
+    "id": "e10_8",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Diện tích hình vuông cạnh 5 là?",
+    "opts": [
+      "25",
+      "20",
+      "10",
+      "15"
+    ],
+    "ans": 0,
+    "exp": "S = 5² = 25"
+  },
+  {
+    "id": "e10_9",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Tam giác có hai góc 50° và 60°, góc còn lại?",
+    "opts": [
+      "70°",
+      "80°",
+      "60°",
+      "50°"
+    ],
+    "ans": 0,
+    "exp": "180−50−60=70"
+  },
+  {
+    "id": "e10_10",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Chu vi hình chữ nhật dài 10, rộng 3 là?",
+    "opts": [
+      "26",
+      "30",
+      "13",
+      "20"
+    ],
+    "ans": 0,
+    "exp": "P=2(10+3)=26"
+  },
+  {
+    "id": "e10_11",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Diện tích hình tròn r=4, π≈3.14 là?",
+    "opts": [
+      "50.24",
+      "25.12",
+      "12.56",
+      "100.48"
+    ],
+    "ans": 0,
+    "exp": "S=πr²=3.14×16=50.24"
+  },
+  {
+    "id": "e10_12",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Cạnh góc vuông 3,4 → huyền?",
+    "opts": [
+      "5",
+      "7",
+      "6",
+      "4.5"
+    ],
+    "ans": 0,
+    "exp": "Theo Pythagoras: √(3²+4²)=5"
+  },
+  {
+    "id": "e10_13",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Diện tích hình thang đáy 6, 10 và cao 4 là?",
+    "opts": [
+      "32",
+      "64",
+      "40",
+      "24"
+    ],
+    "ans": 0,
+    "exp": "S=(6+10)×4/2=32"
+  },
+  {
+    "id": "e10_14",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Đường chéo hình vuông cạnh 6 là?",
+    "opts": [
+      "6√2",
+      "12",
+      "3√2",
+      "36"
+    ],
+    "ans": 0,
+    "exp": "Đường chéo hình vuông = a√2"
+  },
+  {
+    "id": "e10_15",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Tam giác vuông có huyền 13, một cạnh góc vuông 5, cạnh còn lại?",
+    "opts": [
+      "12",
+      "8",
+      "10",
+      "11"
+    ],
+    "ans": 0,
+    "exp": "√(13²−5²)=√144=12"
+  },
+  {
+    "id": "e10_16",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Hai góc đối đỉnh thì?",
+    "opts": [
+      "Bằng nhau",
+      "Bù nhau",
+      "Phụ nhau",
+      "Luôn 90°"
+    ],
+    "ans": 0,
+    "exp": "Hai góc đối đỉnh bằng nhau"
+  },
+  {
+    "id": "e10_17",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Diện tích hình bình hành đáy 9, cao 5 là?",
+    "opts": [
+      "45",
+      "28",
+      "90",
+      "14"
+    ],
+    "ans": 0,
+    "exp": "S=đáy×cao=45"
+  },
+  {
+    "id": "e10_18",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Bán kính đường tròn có chu vi 62.8, π≈3.14 là?",
+    "opts": [
+      "10",
+      "20",
+      "5",
+      "31.4"
+    ],
+    "ans": 0,
+    "exp": "r=C/(2π)=62.8/6.28=10"
+  },
+  {
+    "id": "e10_19",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Thể tích hình hộp chữ nhật 3×4×5 là?",
+    "opts": [
+      "60",
+      "12",
+      "47",
+      "120"
+    ],
+    "ans": 0,
+    "exp": "V=3×4×5=60"
+  },
+  {
+    "id": "e11_0",
+    "sk": 11,
+    "diff": "easy",
+    "q": "Tung đồng xu → P(sấp)?",
+    "opts": [
+      "1/2",
+      "1/4",
+      "1/3",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "Đồng xu công bằng có 2 mặt nên P=1/2"
+  },
+  {
+    "id": "e11_1",
+    "sk": 11,
+    "diff": "easy",
+    "q": "TB của {2,4,6,8,10}?",
+    "opts": [
+      "6",
+      "5",
+      "7",
+      "8"
+    ],
+    "ans": 0,
+    "exp": "Tổng 30 chia 5 được 6"
+  },
+  {
+    "id": "e11_2",
+    "sk": 11,
+    "diff": "easy",
+    "q": "Số trung vị của {1,3,5} là?",
+    "opts": [
+      "3",
+      "1",
+      "5",
+      "4"
+    ],
+    "ans": 0,
+    "exp": "Giá trị ở giữa là 3"
+  },
+  {
+    "id": "e11_3",
+    "sk": 11,
+    "diff": "easy",
+    "q": "Tập {2,2,3,4} có mode là?",
+    "opts": [
+      "2",
+      "3",
+      "4",
+      "Không có"
+    ],
+    "ans": 0,
+    "exp": "2 xuất hiện nhiều nhất"
+  },
+  {
+    "id": "e11_4",
+    "sk": 11,
+    "diff": "easy",
+    "q": "Xác suất chắc chắn xảy ra bằng?",
+    "opts": [
+      "1",
+      "0",
+      "1/2",
+      "100"
+    ],
+    "ans": 0,
+    "exp": "Biến cố chắc chắn có xác suất 1"
+  },
+  {
+    "id": "e11_5",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Mode của {3,5,5,7,9,9,9}?",
+    "opts": [
+      "9",
+      "5",
+      "7",
+      "6"
+    ],
+    "ans": 0,
+    "exp": "9 xuất hiện nhiều nhất"
+  },
+  {
+    "id": "e11_6",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Rút ngẫu nhiên 1 số từ 1 đến 10. P(lấy số chẵn)?",
+    "opts": [
+      "1/2",
+      "1/5",
+      "2/5",
+      "3/5"
+    ],
+    "ans": 0,
+    "exp": "Có 5 số chẵn trong 10 số"
+  },
+  {
+    "id": "e11_7",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Phạm vi biến thiên của {4,9,2,8} là?",
+    "opts": [
+      "7",
+      "6",
+      "5",
+      "11"
+    ],
+    "ans": 0,
+    "exp": "Max−min = 9−2 = 7"
+  },
+  {
+    "id": "e11_8",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Trung bình của {1,2,3,4} là?",
+    "opts": [
+      "2.5",
+      "2",
+      "3",
+      "10"
+    ],
+    "ans": 0,
+    "exp": "Tổng 10 chia 4 được 2.5"
+  },
+  {
+    "id": "e11_9",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Trung vị của {7,1,5,3} là?",
+    "opts": [
+      "4",
+      "3",
+      "5",
+      "6"
+    ],
+    "ans": 0,
+    "exp": "Sắp xếp 1,3,5,7; trung vị=(3+5)/2=4"
+  },
+  {
+    "id": "e11_10",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Xúc xắc công bằng, P(ra số 6) là?",
+    "opts": [
+      "1/6",
+      "1/3",
+      "1/2",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "Có 1 mặt số 6 trong 6 mặt"
+  },
+  {
+    "id": "e11_11",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Xúc xắc công bằng, P(ra số lẻ) là?",
+    "opts": [
+      "1/2",
+      "1/3",
+      "2/3",
+      "1/6"
+    ],
+    "ans": 0,
+    "exp": "Có 3 số lẻ trong 6 kết quả"
+  },
+  {
+    "id": "e11_12",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Có 3 bi đỏ, 2 bi xanh. P(lấy bi xanh)?",
+    "opts": [
+      "2/5",
+      "3/5",
+      "1/2",
+      "2/3"
+    ],
+    "ans": 0,
+    "exp": "Tổng 5 bi, có 2 bi xanh"
+  },
+  {
+    "id": "e11_13",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Tung 2 đồng xu. P(cả hai đều sấp)?",
+    "opts": [
+      "1/4",
+      "1/2",
+      "1/3",
+      "3/4"
+    ],
+    "ans": 0,
+    "exp": "Không gian mẫu 4 khả năng, chỉ 1 khả năng SS"
+  },
+  {
+    "id": "e11_14",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Rút 1 lá từ bộ 52 lá. P(lá cơ) là?",
+    "opts": [
+      "1/4",
+      "1/13",
+      "1/2",
+      "4/52"
+    ],
+    "ans": 0,
+    "exp": "Có 13 lá cơ trong 52 lá"
+  },
+  {
+    "id": "e11_15",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Dữ liệu {2,4,4,4,6,8}; mode là?",
+    "opts": [
+      "4",
+      "2",
+      "6",
+      "8"
+    ],
+    "ans": 0,
+    "exp": "4 xuất hiện nhiều nhất"
+  },
+  {
+    "id": "e11_16",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Dữ liệu {10,20,30}; phương sai dân số là?",
+    "opts": [
+      "200/3",
+      "100",
+      "400/3",
+      "20"
+    ],
+    "ans": 0,
+    "exp": "TB=20; phương sai=((100+0+100)/3)=200/3"
+  },
+  {
+    "id": "e11_17",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Chọn ngẫu nhiên số từ 1 đến 20. P(chia hết cho 4) là?",
+    "opts": [
+      "1/4",
+      "1/5",
+      "1/2",
+      "4/20"
+    ],
+    "ans": 0,
+    "exp": "Có 5 số chia hết cho 4 trong 20 số: xác suất 5/20=1/4"
+  },
+  {
+    "id": "e11_18",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Có 4 nam, 6 nữ. Chọn 1 người. P(chọn nam) là?",
+    "opts": [
+      "2/5",
+      "3/5",
+      "4/6",
+      "1/4"
+    ],
+    "ans": 0,
+    "exp": "4/10=2/5"
+  },
+  {
+    "id": "e11_19",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Tung 1 xúc xắc. P(ra số lớn hơn 4) là?",
+    "opts": [
+      "1/3",
+      "1/2",
+      "2/3",
+      "1/6"
+    ],
+    "ans": 0,
+    "exp": "Kết quả 5 hoặc 6: 2/6=1/3"
+  }
+,
+
+  {
+    "id": "e0_20",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Tính: 64 + 28 = ?",
+    "opts": [
+      "92",
+      "82",
+      "102",
+      "86"
+    ],
+    "ans": 0,
+    "exp": "64 + 28 = 92"
+  },
+  {
+    "id": "e0_21",
+    "sk": 0,
+    "diff": "easy",
+    "q": "Tính: 90 − 37 = ?",
+    "opts": [
+      "53",
+      "47",
+      "63",
+      "57"
+    ],
+    "ans": 0,
+    "exp": "90 − 37 = 53"
+  },
+  {
+    "id": "e0_22",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: (-12) × (-5) = ?",
+    "opts": [
+      "60",
+      "-60",
+      "17",
+      "-17"
+    ],
+    "ans": 0,
+    "exp": "Hai số âm nhân nhau cho kết quả dương: 60"
+  },
+  {
+    "id": "e0_23",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: 144 ÷ 12 = ?",
+    "opts": [
+      "12",
+      "10",
+      "14",
+      "16"
+    ],
+    "ans": 0,
+    "exp": "144 chia 12 bằng 12"
+  },
+  {
+    "id": "e0_24",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Số nào là bội của 9?",
+    "opts": [
+      "81",
+      "73",
+      "65",
+      "44"
+    ],
+    "ans": 0,
+    "exp": "81 = 9 × 9"
+  },
+  {
+    "id": "e0_25",
+    "sk": 0,
+    "diff": "medium",
+    "q": "Tính: 15 × 14 = ?",
+    "opts": [
+      "210",
+      "190",
+      "205",
+      "220"
+    ],
+    "ans": 0,
+    "exp": "15 × 14 = 210"
+  },
+  {
+    "id": "e0_26",
+    "sk": 0,
+    "diff": "hard",
+    "q": "ƯCLN của 96 và 144 là?",
+    "opts": [
+      "48",
+      "24",
+      "36",
+      "72"
+    ],
+    "ans": 0,
+    "exp": "ƯCLN(96,144)=48"
+  },
+  {
+    "id": "e0_27",
+    "sk": 0,
+    "diff": "hard",
+    "q": "BCNN của 15 và 20 là?",
+    "opts": [
+      "60",
+      "30",
+      "45",
+      "80"
+    ],
+    "ans": 0,
+    "exp": "BCNN(15,20)=60"
+  },
+  {
+    "id": "e0_28",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Tính: 3³ − 4² = ?",
+    "opts": [
+      "11",
+      "17",
+      "-11",
+      "43"
+    ],
+    "ans": 0,
+    "exp": "3³=27 và 4²=16 nên hiệu là 11"
+  },
+  {
+    "id": "e0_29",
+    "sk": 0,
+    "diff": "hard",
+    "q": "Nếu n chia hết cho 4 và 6, n nhỏ nhất dương là?",
+    "opts": [
+      "12",
+      "10",
+      "18",
+      "24"
+    ],
+    "ans": 0,
+    "exp": "Số nhỏ nhất chia hết cho 4 và 6 là BCNN=12"
+  },
+  {
+    "id": "e1_20",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Tính: 1/5 + 2/5 = ?",
+    "opts": [
+      "3/5",
+      "3/10",
+      "2/25",
+      "1/5"
+    ],
+    "ans": 0,
+    "exp": "Cùng mẫu nên cộng tử: 3/5"
+  },
+  {
+    "id": "e1_21",
+    "sk": 1,
+    "diff": "easy",
+    "q": "Rút gọn 10/15 được?",
+    "opts": [
+      "2/3",
+      "3/2",
+      "5/3",
+      "1/3"
+    ],
+    "ans": 0,
+    "exp": "Chia tử và mẫu cho 5 được 2/3"
+  },
+  {
+    "id": "e1_22",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 5/12 + 1/4 = ?",
+    "opts": [
+      "2/3",
+      "6/16",
+      "1/2",
+      "5/16"
+    ],
+    "ans": 0,
+    "exp": "1/4=3/12; tổng 8/12=2/3"
+  },
+  {
+    "id": "e1_23",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 2/7 × 14 = ?",
+    "opts": [
+      "4",
+      "2",
+      "7",
+      "28"
+    ],
+    "ans": 0,
+    "exp": "14×2/7 = 4"
+  },
+  {
+    "id": "e1_24",
+    "sk": 1,
+    "diff": "medium",
+    "q": "So sánh 4/9 và 1/2, phân số lớn hơn là?",
+    "opts": [
+      "1/2",
+      "4/9",
+      "Bằng nhau",
+      "Không xác định"
+    ],
+    "ans": 0,
+    "exp": "1/2=4.5/9 nên lớn hơn 4/9"
+  },
+  {
+    "id": "e1_25",
+    "sk": 1,
+    "diff": "medium",
+    "q": "Tính: 3/8 − 1/8 = ?",
+    "opts": [
+      "1/4",
+      "2/8",
+      "1/8",
+      "1/2"
+    ],
+    "ans": 0,
+    "exp": "3/8−1/8=2/8=1/4"
+  },
+  {
+    "id": "e1_26",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tính: 7/10 ÷ 14/15 = ?",
+    "opts": [
+      "3/4",
+      "4/3",
+      "1/2",
+      "7/15"
+    ],
+    "ans": 0,
+    "exp": "7/10×15/14=3/4"
+  },
+  {
+    "id": "e1_27",
+    "sk": 1,
+    "diff": "hard",
+    "q": "2/3 của 90 là?",
+    "opts": [
+      "60",
+      "30",
+      "45",
+      "75"
+    ],
+    "ans": 0,
+    "exp": "90×2/3=60"
+  },
+  {
+    "id": "e1_28",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tìm x: 5/x = 1/3",
+    "opts": [
+      "15",
+      "8",
+      "3",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "5/x=1/3 nên x=15"
+  },
+  {
+    "id": "e1_29",
+    "sk": 1,
+    "diff": "hard",
+    "q": "Tính: 1 − 3/7 = ?",
+    "opts": [
+      "4/7",
+      "3/7",
+      "10/7",
+      "1/7"
+    ],
+    "ans": 0,
+    "exp": "1=7/7; 7/7−3/7=4/7"
+  },
+  {
+    "id": "e2_20",
+    "sk": 2,
+    "diff": "easy",
+    "q": "Tính: 1.2 + 3.4 = ?",
+    "opts": [
+      "4.6",
+      "4.4",
+      "3.6",
+      "5.6"
+    ],
+    "ans": 0,
+    "exp": "1.2+3.4=4.6"
+  },
+  {
+    "id": "e2_21",
+    "sk": 2,
+    "diff": "easy",
+    "q": "0.25 viết dưới dạng phân số là?",
+    "opts": [
+      "1/4",
+      "1/2",
+      "2/5",
+      "25/10"
+    ],
+    "ans": 0,
+    "exp": "0.25=25/100=1/4"
+  },
+  {
+    "id": "e2_22",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Tính: 6.75 − 2.5 = ?",
+    "opts": [
+      "4.25",
+      "4.15",
+      "3.25",
+      "9.25"
+    ],
+    "ans": 0,
+    "exp": "6.75−2.50=4.25"
+  },
+  {
+    "id": "e2_23",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Tính: 0.6 × 0.7 = ?",
+    "opts": [
+      "0.42",
+      "4.2",
+      "0.13",
+      "1.3"
+    ],
+    "ans": 0,
+    "exp": "6×7=42, đặt hai chữ số thập phân: 0.42"
+  },
+  {
+    "id": "e2_24",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Số nào nhỏ nhất?",
+    "opts": [
+      "0.08",
+      "0.8",
+      "0.18",
+      "0.108"
+    ],
+    "ans": 0,
+    "exp": "0.08 nhỏ nhất"
+  },
+  {
+    "id": "e2_25",
+    "sk": 2,
+    "diff": "medium",
+    "q": "Làm tròn 9.949 đến hàng phần mười",
+    "opts": [
+      "9.9",
+      "10.0",
+      "9.95",
+      "9.94"
+    ],
+    "ans": 0,
+    "exp": "Hàng phần trăm là 4 nên giữ 9.9"
+  },
+  {
+    "id": "e2_26",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 3.6 ÷ 0.6 = ?",
+    "opts": [
+      "6",
+      "0.6",
+      "60",
+      "3"
+    ],
+    "ans": 0,
+    "exp": "36÷6=6"
+  },
+  {
+    "id": "e2_27",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 0.125 × 8 = ?",
+    "opts": [
+      "1",
+      "0.1",
+      "10",
+      "0.8"
+    ],
+    "ans": 0,
+    "exp": "0.125 là 1/8 nên nhân 8 bằng 1"
+  },
+  {
+    "id": "e2_28",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Viết 7/8 dưới dạng thập phân",
+    "opts": [
+      "0.875",
+      "0.78",
+      "0.87",
+      "0.785"
+    ],
+    "ans": 0,
+    "exp": "7÷8=0.875"
+  },
+  {
+    "id": "e2_29",
+    "sk": 2,
+    "diff": "hard",
+    "q": "Tính: 15.05 − 7.8 = ?",
+    "opts": [
+      "7.25",
+      "8.25",
+      "7.35",
+      "6.25"
+    ],
+    "ans": 0,
+    "exp": "15.05−7.80=7.25"
+  },
+  {
+    "id": "e3_20",
+    "sk": 3,
+    "diff": "easy",
+    "q": "10% của 90 là?",
+    "opts": [
+      "9",
+      "10",
+      "19",
+      "900"
+    ],
+    "ans": 0,
+    "exp": "90×10%=9"
+  },
+  {
+    "id": "e3_21",
+    "sk": 3,
+    "diff": "easy",
+    "q": "Tỉ số 2:7 có tổng phần là?",
+    "opts": [
+      "9",
+      "14",
+      "5",
+      "7"
+    ],
+    "ans": 0,
+    "exp": "2+7=9"
+  },
+  {
+    "id": "e3_22",
+    "sk": 3,
+    "diff": "medium",
+    "q": "30 là bao nhiêu phần trăm của 150?",
+    "opts": [
+      "20%",
+      "30%",
+      "15%",
+      "25%"
+    ],
+    "ans": 0,
+    "exp": "30/150=0.2=20%"
+  },
+  {
+    "id": "e3_23",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Tăng 200 lên 15% được?",
+    "opts": [
+      "230",
+      "215",
+      "220",
+      "235"
+    ],
+    "ans": 0,
+    "exp": "200×1.15=230"
+  },
+  {
+    "id": "e3_24",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Tỉ lệ 3:2, tổng 50. Số nhỏ là?",
+    "opts": [
+      "20",
+      "30",
+      "25",
+      "15"
+    ],
+    "ans": 0,
+    "exp": "Tổng 5 phần, mỗi phần 10, số nhỏ 2 phần = 20"
+  },
+  {
+    "id": "e3_25",
+    "sk": 3,
+    "diff": "medium",
+    "q": "Giảm 25% của 400 còn?",
+    "opts": [
+      "300",
+      "375",
+      "100",
+      "325"
+    ],
+    "ans": 0,
+    "exp": "400×0.75=300"
+  },
+  {
+    "id": "e3_26",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Sau tăng 20% thành 360. Ban đầu là?",
+    "opts": [
+      "300",
+      "320",
+      "340",
+      "288"
+    ],
+    "ans": 0,
+    "exp": "Ban đầu = 360/1.2=300"
+  },
+  {
+    "id": "e3_27",
+    "sk": 3,
+    "diff": "hard",
+    "q": "A:B=5:6, B:C=3:4. A:C bằng?",
+    "opts": [
+      "5:8",
+      "15:24",
+      "3:4",
+      "5:6"
+    ],
+    "ans": 0,
+    "exp": "Quy đồng B=6: A:B=5:6, B:C=6:8 nên A:C=5:8"
+  },
+  {
+    "id": "e3_28",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Lãi kép 10% trong 2 năm từ 100 là?",
+    "opts": [
+      "121",
+      "120",
+      "110",
+      "130"
+    ],
+    "ans": 0,
+    "exp": "100×1.1²=121"
+  },
+  {
+    "id": "e3_29",
+    "sk": 3,
+    "diff": "hard",
+    "q": "Một số tăng 25% rồi giảm 20%, kết quả?",
+    "opts": [
+      "Không đổi",
+      "Tăng 5%",
+      "Giảm 5%",
+      "Tăng 10%"
+    ],
+    "ans": 0,
+    "exp": "1.25×0.8=1, không đổi"
+  },
+  {
+    "id": "e4_20",
+    "sk": 4,
+    "diff": "easy",
+    "q": "Nếu x=6 thì x+4 = ?",
+    "opts": [
+      "10",
+      "2",
+      "24",
+      "12"
+    ],
+    "ans": 0,
+    "exp": "6+4=10"
+  },
+  {
+    "id": "e4_21",
+    "sk": 4,
+    "diff": "easy",
+    "q": "Thu gọn: 2a + 3a = ?",
+    "opts": [
+      "5a",
+      "6a",
+      "a",
+      "5a²"
+    ],
+    "ans": 0,
+    "exp": "Cộng hệ số cùng biến a"
+  },
+  {
+    "id": "e4_22",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Khai triển: 3(x−2) = ?",
+    "opts": [
+      "3x−6",
+      "3x−2",
+      "x−6",
+      "3x+6"
+    ],
+    "ans": 0,
+    "exp": "Nhân 3 vào từng hạng tử"
+  },
+  {
+    "id": "e4_23",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Thu gọn: 7p−4p+2 = ?",
+    "opts": [
+      "3p+2",
+      "11p+2",
+      "3p−2",
+      "p+2"
+    ],
+    "ans": 0,
+    "exp": "7p−4p=3p"
+  },
+  {
+    "id": "e4_24",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Nếu a=3,b=−1 thì 2a−b = ?",
+    "opts": [
+      "7",
+      "5",
+      "-7",
+      "6"
+    ],
+    "ans": 0,
+    "exp": "2×3−(−1)=7"
+  },
+  {
+    "id": "e4_25",
+    "sk": 4,
+    "diff": "medium",
+    "q": "Biểu thức nào đồng dạng với 4xy?",
+    "opts": [
+      "-2xy",
+      "4x",
+      "xy²",
+      "4y"
+    ],
+    "ans": 0,
+    "exp": "Cùng phần biến xy"
+  },
+  {
+    "id": "e4_26",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Khai triển: (x+5)² = ?",
+    "opts": [
+      "x²+10x+25",
+      "x²+25",
+      "x²+5x+25",
+      "2x+25"
+    ],
+    "ans": 0,
+    "exp": "Bình phương một tổng"
+  },
+  {
+    "id": "e4_27",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Phân tích: 8x−12 = ?",
+    "opts": [
+      "4(2x−3)",
+      "2(4x−12)",
+      "x(8−12)",
+      "8(x−12)"
+    ],
+    "ans": 0,
+    "exp": "Nhân tử chung lớn nhất là 4"
+  },
+  {
+    "id": "e4_28",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Rút gọn: 5(x+2)−2(x−3) = ?",
+    "opts": [
+      "3x+16",
+      "7x+4",
+      "3x+4",
+      "7x+16"
+    ],
+    "ans": 0,
+    "exp": "5x+10−2x+6=3x+16"
+  },
+  {
+    "id": "e4_29",
+    "sk": 4,
+    "diff": "hard",
+    "q": "Nếu m−n=4, tính 2m−2n",
+    "opts": [
+      "8",
+      "4",
+      "2",
+      "16"
+    ],
+    "ans": 0,
+    "exp": "2m−2n=2(m−n)=8"
+  },
+  {
+    "id": "e5_20",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: x + 6 = 15",
+    "opts": [
+      "x=9",
+      "x=21",
+      "x=6",
+      "x=15"
+    ],
+    "ans": 0,
+    "exp": "x=15−6=9"
+  },
+  {
+    "id": "e5_21",
+    "sk": 5,
+    "diff": "easy",
+    "q": "Giải: 4x = 28",
+    "opts": [
+      "x=7",
+      "x=6",
+      "x=8",
+      "x=24"
+    ],
+    "ans": 0,
+    "exp": "x=28÷4=7"
+  },
+  {
+    "id": "e5_22",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 2x−1=9",
+    "opts": [
+      "x=5",
+      "x=4",
+      "x=6",
+      "x=10"
+    ],
+    "ans": 0,
+    "exp": "2x=10 nên x=5"
+  },
+  {
+    "id": "e5_23",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 3(x+2)=21",
+    "opts": [
+      "x=5",
+      "x=7",
+      "x=3",
+      "x=6"
+    ],
+    "ans": 0,
+    "exp": "x+2=7 nên x=5"
+  },
+  {
+    "id": "e5_24",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: x/3 − 2 = 4",
+    "opts": [
+      "x=18",
+      "x=6",
+      "x=12",
+      "x=9"
+    ],
+    "ans": 0,
+    "exp": "x/3=6 nên x=18"
+  },
+  {
+    "id": "e5_25",
+    "sk": 5,
+    "diff": "medium",
+    "q": "Giải: 4x+1=2x+9",
+    "opts": [
+      "x=4",
+      "x=5",
+      "x=3",
+      "x=8"
+    ],
+    "ans": 0,
+    "exp": "2x=8 nên x=4"
+  },
+  {
+    "id": "e5_26",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 5−2(x−1)=1",
+    "opts": [
+      "x=3",
+      "x=2",
+      "x=4",
+      "x=-3"
+    ],
+    "ans": 0,
+    "exp": "5−2x+2=1 nên -2x=-6, x=3"
+  },
+  {
+    "id": "e5_27",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: (x−4)/2 = 5",
+    "opts": [
+      "x=14",
+      "x=10",
+      "x=6",
+      "x=9"
+    ],
+    "ans": 0,
+    "exp": "x−4=10 nên x=14"
+  },
+  {
+    "id": "e5_28",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Giải: 0.25x = 3",
+    "opts": [
+      "x=12",
+      "x=8",
+      "x=3.25",
+      "x=0.75"
+    ],
+    "ans": 0,
+    "exp": "x=3/0.25=12"
+  },
+  {
+    "id": "e5_29",
+    "sk": 5,
+    "diff": "hard",
+    "q": "Ba lần một số bớt 4 bằng 20. Số đó là?",
+    "opts": [
+      "8",
+      "6",
+      "7",
+      "9"
+    ],
+    "ans": 0,
+    "exp": "3x−4=20 nên x=8"
+  },
+  {
+    "id": "e6_20",
+    "sk": 6,
+    "diff": "easy",
+    "q": "x − 5 > 2 → ?",
+    "opts": [
+      "x>7",
+      "x<7",
+      "x≥7",
+      "x>3"
+    ],
+    "ans": 0,
+    "exp": "Cộng 5 hai vế: x>7"
+  },
+  {
+    "id": "e6_21",
+    "sk": 6,
+    "diff": "easy",
+    "q": "3x ≤ 12 → ?",
+    "opts": [
+      "x≤4",
+      "x≥4",
+      "x<4",
+      "x≤9"
+    ],
+    "ans": 0,
+    "exp": "Chia 3 hai vế"
+  },
+  {
+    "id": "e6_22",
+    "sk": 6,
+    "diff": "medium",
+    "q": "2x+3 > 11 → ?",
+    "opts": [
+      "x>4",
+      "x<4",
+      "x≥4",
+      "x>7"
+    ],
+    "ans": 0,
+    "exp": "2x>8 nên x>4"
+  },
+  {
+    "id": "e6_23",
+    "sk": 6,
+    "diff": "medium",
+    "q": "-4x ≤ 8 → ?",
+    "opts": [
+      "x≥-2",
+      "x≤-2",
+      "x≥2",
+      "x≤2"
+    ],
+    "ans": 0,
+    "exp": "Chia số âm đổi chiều: x≥-2"
+  },
+  {
+    "id": "e6_24",
+    "sk": 6,
+    "diff": "medium",
+    "q": "x/5 + 1 ≥ 3 → ?",
+    "opts": [
+      "x≥10",
+      "x≤10",
+      "x≥2",
+      "x≤2"
+    ],
+    "ans": 0,
+    "exp": "x/5≥2 nên x≥10"
+  },
+  {
+    "id": "e6_25",
+    "sk": 6,
+    "diff": "medium",
+    "q": "7−x > 4 → ?",
+    "opts": [
+      "x<3",
+      "x>3",
+      "x<11",
+      "x>-3"
+    ],
+    "ans": 0,
+    "exp": "-x>-3 nên x<3"
+  },
+  {
+    "id": "e6_26",
+    "sk": 6,
+    "diff": "hard",
+    "q": "|x+1| ≤ 3 → ?",
+    "opts": [
+      "-4≤x≤2",
+      "-3≤x≤3",
+      "x≤2",
+      "x≥-4"
+    ],
+    "ans": 0,
+    "exp": "-3≤x+1≤3 nên -4≤x≤2"
+  },
+  {
+    "id": "e6_27",
+    "sk": 6,
+    "diff": "hard",
+    "q": "2 < 3x−1 ≤ 8 → ?",
+    "opts": [
+      "1<x≤3",
+      "x>1",
+      "x≤3",
+      "2<x≤8"
+    ],
+    "ans": 0,
+    "exp": "Cộng 1 rồi chia 3"
+  },
+  {
+    "id": "e6_28",
+    "sk": 6,
+    "diff": "hard",
+    "q": "-2(x−3) < 10 → ?",
+    "opts": [
+      "x>-2",
+      "x< -2",
+      "x<8",
+      "x>8"
+    ],
+    "ans": 0,
+    "exp": "-2x+6<10 → -2x<4 → x>-2"
+  },
+  {
+    "id": "e6_29",
+    "sk": 6,
+    "diff": "hard",
+    "q": "x thỏa x≥1 và x<6 là?",
+    "opts": [
+      "1≤x<6",
+      "x≥1",
+      "x<6",
+      "1<x≤6"
+    ],
+    "ans": 0,
+    "exp": "Giao hai điều kiện"
+  },
+  {
+    "id": "e7_20",
+    "sk": 7,
+    "diff": "easy",
+    "q": "y=x+5, x=2 → y=?",
+    "opts": [
+      "7",
+      "5",
+      "3",
+      "10"
+    ],
+    "ans": 0,
+    "exp": "2+5=7"
+  },
+  {
+    "id": "e7_21",
+    "sk": 7,
+    "diff": "easy",
+    "q": "Trong y=−2x+8, hệ số góc là?",
+    "opts": [
+      "-2",
+      "8",
+      "2",
+      "-8"
+    ],
+    "ans": 0,
+    "exp": "Hệ số góc là hệ số của x"
+  },
+  {
+    "id": "e7_22",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Đường y=3x−6 cắt Oy tại?",
+    "opts": [
+      "-6",
+      "3",
+      "6",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Tung độ gốc b=-6"
+  },
+  {
+    "id": "e7_23",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Hệ số góc qua (2,5) và (4,9) là?",
+    "opts": [
+      "2",
+      "4",
+      "1",
+      "3"
+    ],
+    "ans": 0,
+    "exp": "(9−5)/(4−2)=2"
+  },
+  {
+    "id": "e7_24",
+    "sk": 7,
+    "diff": "medium",
+    "q": "Đường qua (0,-1) hệ số góc 4 là?",
+    "opts": [
+      "y=4x−1",
+      "y=-x+4",
+      "y=4x+1",
+      "y=x−4"
+    ],
+    "ans": 0,
+    "exp": "Dạng y=kx+b"
+  },
+  {
+    "id": "e7_25",
+    "sk": 7,
+    "diff": "medium",
+    "q": "y=-3x+9 cắt Ox tại x bằng?",
+    "opts": [
+      "3",
+      "9",
+      "-3",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "Cho y=0: -3x+9=0"
+  },
+  {
+    "id": "e7_26",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Giao điểm y=3x−1 và y=x+5 có x bằng?",
+    "opts": [
+      "3",
+      "2",
+      "4",
+      "6"
+    ],
+    "ans": 0,
+    "exp": "3x−1=x+5 nên x=3"
+  },
+  {
+    "id": "e7_27",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Đường song song y=-4x+2 có hệ số góc?",
+    "opts": [
+      "-4",
+      "2",
+      "4",
+      "-2"
+    ],
+    "ans": 0,
+    "exp": "Song song thì cùng hệ số góc"
+  },
+  {
+    "id": "e7_28",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Tìm b để y=-x+b đi qua (2,3)",
+    "opts": [
+      "5",
+      "1",
+      "-5",
+      "3"
+    ],
+    "ans": 0,
+    "exp": "3=-2+b nên b=5"
+  },
+  {
+    "id": "e7_29",
+    "sk": 7,
+    "diff": "hard",
+    "q": "Đường vuông góc với y=-3x+1 có hệ số góc?",
+    "opts": [
+      "1/3",
+      "-3",
+      "3",
+      "-1/3"
+    ],
+    "ans": 0,
+    "exp": "Tích hệ số góc bằng -1"
+  },
+  {
+    "id": "e8_20",
+    "sk": 8,
+    "diff": "easy",
+    "q": "Bậc của 5x⁴−2x+1 là?",
+    "opts": [
+      "4",
+      "5",
+      "2",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "Số mũ lớn nhất là 4"
+  },
+  {
+    "id": "e8_21",
+    "sk": 8,
+    "diff": "easy",
+    "q": "Hệ số tự do của 2x²+7 là?",
+    "opts": [
+      "7",
+      "2",
+      "0",
+      "9"
+    ],
+    "ans": 0,
+    "exp": "Hạng tử không chứa x là 7"
+  },
+  {
+    "id": "e8_22",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Nhân: 2x(x−3) = ?",
+    "opts": [
+      "2x²−6x",
+      "2x²−3x",
+      "x²−6",
+      "2x−6"
+    ],
+    "ans": 0,
+    "exp": "Phân phối 2x"
+  },
+  {
+    "id": "e8_23",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Phân tích: x²+7x+12 = ?",
+    "opts": [
+      "(x+3)(x+4)",
+      "(x+6)(x+2)",
+      "(x−3)(x−4)",
+      "x(x+7)+12"
+    ],
+    "ans": 0,
+    "exp": "3 và 4 có tổng 7, tích 12"
+  },
+  {
+    "id": "e8_24",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Cộng: (x²+2x+1)+(2x²−x) = ?",
+    "opts": [
+      "3x²+x+1",
+      "3x²+3x+1",
+      "x²+x+1",
+      "2x²+x+1"
+    ],
+    "ans": 0,
+    "exp": "Gộp hạng tử đồng dạng"
+  },
+  {
+    "id": "e8_25",
+    "sk": 8,
+    "diff": "medium",
+    "q": "Khai triển: (x−2)(x+5) = ?",
+    "opts": [
+      "x²+3x−10",
+      "x²+7x−10",
+      "x²−3x−10",
+      "x²+10"
+    ],
+    "ans": 0,
+    "exp": "x²+5x−2x−10"
+  },
+  {
+    "id": "e8_26",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Phân tích: x²−10x+25 = ?",
+    "opts": [
+      "(x−5)²",
+      "(x+5)²",
+      "(x−25)(x+1)",
+      "x(x−10)+25"
+    ],
+    "ans": 0,
+    "exp": "Bình phương một hiệu"
+  },
+  {
+    "id": "e8_27",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Rút gọn: (x+2)² − x² = ?",
+    "opts": [
+      "4x+4",
+      "2x+4",
+      "4",
+      "x²+4"
+    ],
+    "ans": 0,
+    "exp": "x²+4x+4−x²=4x+4"
+  },
+  {
+    "id": "e8_28",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Chia: (x²+4x+4)/(x+2), x≠−2",
+    "opts": [
+      "x+2",
+      "x−2",
+      "x²+2",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "Tử là (x+2)²"
+  },
+  {
+    "id": "e8_29",
+    "sk": 8,
+    "diff": "hard",
+    "q": "Bậc của 3x²y + 4xy² là?",
+    "opts": [
+      "3",
+      "2",
+      "4",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "Mỗi hạng tử có tổng số mũ 3"
+  },
+  {
+    "id": "e9_20",
+    "sk": 9,
+    "diff": "easy",
+    "q": "x²−25=0 → x=?",
+    "opts": [
+      "x=±5",
+      "x=5",
+      "x=-5",
+      "x=25"
+    ],
+    "ans": 0,
+    "exp": "x²=25 nên x=±5"
+  },
+  {
+    "id": "e9_21",
+    "sk": 9,
+    "diff": "easy",
+    "q": "Hệ số c của x²−3x+2=0 là?",
+    "opts": [
+      "2",
+      "1",
+      "-3",
+      "0"
+    ],
+    "ans": 0,
+    "exp": "c là hệ số tự do"
+  },
+  {
+    "id": "e9_22",
+    "sk": 9,
+    "diff": "medium",
+    "q": "x²−7x+12=0 có nghiệm?",
+    "opts": [
+      "x=3;x=4",
+      "x=2;x=6",
+      "x=-3;x=-4",
+      "x=1;x=12"
+    ],
+    "ans": 0,
+    "exp": "(x−3)(x−4)=0"
+  },
+  {
+    "id": "e9_23",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Δ của x²+2x+1=0 là?",
+    "opts": [
+      "0",
+      "1",
+      "4",
+      "-1"
+    ],
+    "ans": 0,
+    "exp": "Δ=4−4=0"
+  },
+  {
+    "id": "e9_24",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Tổng nghiệm của x²+5x+6=0 là?",
+    "opts": [
+      "-5",
+      "5",
+      "6",
+      "-6"
+    ],
+    "ans": 0,
+    "exp": "Theo Viète, tổng=-b/a=-5"
+  },
+  {
+    "id": "e9_25",
+    "sk": 9,
+    "diff": "medium",
+    "q": "Tích nghiệm của 2x²−3x−2=0 là?",
+    "opts": [
+      "-1",
+      "1",
+      "-2",
+      "2"
+    ],
+    "ans": 0,
+    "exp": "c/a=-2/2=-1"
+  },
+  {
+    "id": "e9_26",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Giải: 3x²−12=0",
+    "opts": [
+      "x=±2",
+      "x=±4",
+      "x=2",
+      "x=4"
+    ],
+    "ans": 0,
+    "exp": "3x²=12 nên x²=4"
+  },
+  {
+    "id": "e9_27",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Số nghiệm thực của x²+4x+5=0 là?",
+    "opts": [
+      "0",
+      "1",
+      "2",
+      "Vô số"
+    ],
+    "ans": 0,
+    "exp": "Δ=16−20=-4<0"
+  },
+  {
+    "id": "e9_28",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Đỉnh y=x²−6x+10 có hoành độ?",
+    "opts": [
+      "3",
+      "6",
+      "-3",
+      "10"
+    ],
+    "ans": 0,
+    "exp": "x=-b/(2a)=6/2=3"
+  },
+  {
+    "id": "e9_29",
+    "sk": 9,
+    "diff": "hard",
+    "q": "Giải: x²+x−6=0",
+    "opts": [
+      "x=2;x=-3",
+      "x=3;x=-2",
+      "x=1;x=-6",
+      "x=-2;x=-3"
+    ],
+    "ans": 0,
+    "exp": "(x+3)(x−2)=0"
+  },
+  {
+    "id": "e10_20",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Diện tích hình vuông cạnh 8 là?",
+    "opts": [
+      "64",
+      "32",
+      "16",
+      "24"
+    ],
+    "ans": 0,
+    "exp": "S=8²=64"
+  },
+  {
+    "id": "e10_21",
+    "sk": 10,
+    "diff": "easy",
+    "q": "Chu vi hình chữ nhật 5×9 là?",
+    "opts": [
+      "28",
+      "45",
+      "14",
+      "18"
+    ],
+    "ans": 0,
+    "exp": "P=2(5+9)=28"
+  },
+  {
+    "id": "e10_22",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Diện tích tam giác đáy 10 cao 7 là?",
+    "opts": [
+      "35",
+      "70",
+      "17",
+      "34"
+    ],
+    "ans": 0,
+    "exp": "S=1/2×10×7=35"
+  },
+  {
+    "id": "e10_23",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Góc còn lại của tam giác có 40° và 75° là?",
+    "opts": [
+      "65°",
+      "75°",
+      "55°",
+      "60°"
+    ],
+    "ans": 0,
+    "exp": "180−40−75=65"
+  },
+  {
+    "id": "e10_24",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Diện tích hình tròn r=3, π≈3.14 là?",
+    "opts": [
+      "28.26",
+      "18.84",
+      "9.42",
+      "56.52"
+    ],
+    "ans": 0,
+    "exp": "S=πr²=3.14×9=28.26"
+  },
+  {
+    "id": "e10_25",
+    "sk": 10,
+    "diff": "medium",
+    "q": "Cạnh huyền tam giác vuông có hai cạnh 6 và 8 là?",
+    "opts": [
+      "10",
+      "14",
+      "12",
+      "9"
+    ],
+    "ans": 0,
+    "exp": "√(36+64)=10"
+  },
+  {
+    "id": "e10_26",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Diện tích hình thoi có hai đường chéo 10 và 12 là?",
+    "opts": [
+      "60",
+      "120",
+      "22",
+      "30"
+    ],
+    "ans": 0,
+    "exp": "S=d1×d2/2=60"
+  },
+  {
+    "id": "e10_27",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Bán kính hình tròn có diện tích 78.5, π≈3.14 là?",
+    "opts": [
+      "5",
+      "10",
+      "25",
+      "2.5"
+    ],
+    "ans": 0,
+    "exp": "r²=78.5/3.14=25 nên r=5"
+  },
+  {
+    "id": "e10_28",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Tam giác vuông có huyền 10, một cạnh 6, cạnh còn lại?",
+    "opts": [
+      "8",
+      "4",
+      "6",
+      "12"
+    ],
+    "ans": 0,
+    "exp": "√(100−36)=8"
+  },
+  {
+    "id": "e10_29",
+    "sk": 10,
+    "diff": "hard",
+    "q": "Tổng góc trong tứ giác là?",
+    "opts": [
+      "360°",
+      "180°",
+      "270°",
+      "540°"
+    ],
+    "ans": 0,
+    "exp": "Tổng góc trong tứ giác bằng 360°"
+  },
+  {
+    "id": "e11_20",
+    "sk": 11,
+    "diff": "easy",
+    "q": "Trung bình của {4,6,8} là?",
+    "opts": [
+      "6",
+      "5",
+      "7",
+      "18"
+    ],
+    "ans": 0,
+    "exp": "Tổng 18 chia 3 được 6"
+  },
+  {
+    "id": "e11_21",
+    "sk": 11,
+    "diff": "easy",
+    "q": "Xác suất biến cố không thể xảy ra bằng?",
+    "opts": [
+      "0",
+      "1",
+      "1/2",
+      "100%"
+    ],
+    "ans": 0,
+    "exp": "Biến cố không thể có xác suất 0"
+  },
+  {
+    "id": "e11_22",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Trung vị của {2,9,4,7,6} là?",
+    "opts": [
+      "6",
+      "4",
+      "7",
+      "9"
+    ],
+    "ans": 0,
+    "exp": "Sắp xếp 2,4,6,7,9; giữa là 6"
+  },
+  {
+    "id": "e11_23",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Mode của {1,3,3,5,5,5,7} là?",
+    "opts": [
+      "5",
+      "3",
+      "7",
+      "1"
+    ],
+    "ans": 0,
+    "exp": "5 xuất hiện nhiều nhất"
+  },
+  {
+    "id": "e11_24",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Xúc xắc, P(ra số lớn hơn 4) là?",
+    "opts": [
+      "1/3",
+      "1/2",
+      "2/3",
+      "1/6"
+    ],
+    "ans": 0,
+    "exp": "Có 2 kết quả 5,6 trong 6 kết quả"
+  },
+  {
+    "id": "e11_25",
+    "sk": 11,
+    "diff": "medium",
+    "q": "Phạm vi của {10,3,8,15} là?",
+    "opts": [
+      "12",
+      "15",
+      "8",
+      "5"
+    ],
+    "ans": 0,
+    "exp": "15−3=12"
+  },
+  {
+    "id": "e11_26",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Rút 1 lá bài, P(lá Át) là?",
+    "opts": [
+      "1/13",
+      "1/4",
+      "4/13",
+      "1/52"
+    ],
+    "ans": 0,
+    "exp": "Có 4 lá Át trong 52 lá: 4/52=1/13"
+  },
+  {
+    "id": "e11_27",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Tung 2 xúc xắc, P(tổng bằng 7) là?",
+    "opts": [
+      "1/6",
+      "1/12",
+      "1/3",
+      "7/36"
+    ],
+    "ans": 0,
+    "exp": "Có 6 cặp tổng 7 trong 36 kết quả"
+  },
+  {
+    "id": "e11_28",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Có 4 đỏ, 6 xanh. P(lấy đỏ) là?",
+    "opts": [
+      "2/5",
+      "3/5",
+      "4/6",
+      "1/2"
+    ],
+    "ans": 0,
+    "exp": "4/10=2/5"
+  },
+  {
+    "id": "e11_29",
+    "sk": 11,
+    "diff": "hard",
+    "q": "Trung bình 5 số là 12, tổng của chúng là?",
+    "opts": [
+      "60",
+      "17",
+      "12",
+      "50"
+    ],
+    "ans": 0,
+    "exp": "Tổng = trung bình × số lượng = 12×5"
+  }
+];
+
+/* ─── UTILS ─── */
+class RNG{
+  constructor(s=42){this.s=s>>>0;}
+  next(){this.s^=this.s<<13;this.s^=this.s>>17;this.s^=this.s<<5;return(this.s>>>0)/4294967296;}
+  randn(){const u=Math.max(this.next(),1e-10),v=this.next();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+  mat(r,c,sc=0.08){return Array.from({length:r},()=>Array.from({length:c},()=>this.randn()*sc));}
+  vec(n,v=0){return Array(n).fill(v);}
+}
+const clip=(x,a=-500,b=500)=>Math.max(a,Math.min(b,x));
+const sig=x=>1/(1+Math.exp(-clip(x)));
+const tnh=x=>Math.tanh(x);
+function mv(M,v){return M.map(r=>r.reduce((s,w,j)=>s+w*v[j],0));}
+function va(a,b){return a.map((x,i)=>x+b[i]);}
+function vmean(v){return v.reduce((s,x)=>s+x,0)/v.length;}
+
+/* ─── LSTM ─── */
+class LSTM{
+  constructor(inSz,hSz,rng){
+    this.hSz=hSz;const n=inSz+hSz;
+    this.Wf=rng.mat(hSz,n);this.bf=rng.vec(hSz,1);
+    this.Wi=rng.mat(hSz,n);this.bi=rng.vec(hSz);
+    this.Wc=rng.mat(hSz,n);this.bc=rng.vec(hSz);
+    this.Wo=rng.mat(hSz,n);this.bo=rng.vec(hSz);
+  }
+  fwd(x,h,c){
+    const xh=[...x,...h];
+    const f=va(mv(this.Wf,xh),this.bf).map(sig);
+    const ig=va(mv(this.Wi,xh),this.bi).map(sig);
+    const ct=va(mv(this.Wc,xh),this.bc).map(tnh);
+    const nc=f.map((fv,i)=>fv*c[i]+ig[i]*ct[i]);
+    const o=va(mv(this.Wo,xh),this.bo).map(sig);
+    const nh=o.map((ov,i)=>ov*tnh(nc[i]));
+    return{h:nh,c:nc,gates:{f,i:ig,ct,o}};
+  }
+  zero(){return{h:Array(this.hSz).fill(0),c:Array(this.hSz).fill(0)};}
+}
+
+/* ─── DKT ─── */
+class DKT{
+  constructor(){
+    this.rng=new RNG(2024);
+    this.lstm=new LSTM(NK*2,32,this.rng);
+    this.Wy=this.rng.mat(NK,32,0.05);
+    this.by=this.rng.vec(NK);
+    EDGES.forEach(({s,t})=>{for(let j=0;j<32;j++)this.Wy[t][j]+=0.15*this.Wy[s][j];});
+    this.state=this.lstm.zero();this.lastGates=null;
+  }
+  enc(sk,c){const x=Array(NK*2).fill(0);x[(c?0:NK)+sk]=1;return x;}
+  step(sk,c){
+    const x=this.enc(sk,c);
+    const r=this.lstm.fwd(x,this.state.h,this.state.c);
+    this.state={h:r.h,c:r.c};this.lastGates=r.gates;return this._out();
+  }
+  _out(){return va(mv(this.Wy,this.state.h),this.by).map(sig);}
+  getProbs(){return this._out();}
+  gates(){
+    if(!this.lastGates)return{f:0.5,i:0.5,ct:0,o:0.5};
+    const g=this.lastGates;
+    return{f:vmean(g.f),i:vmean(g.i),ct:vmean(g.ct),o:vmean(g.o)};
+  }
+  reset(){this.state=this.lstm.zero();this.lastGates=null;}
+  getH(){return this.state.h;}
+}
+
+/* ─── BKT ─── */
+class BKT{
+  constructor(){this.pL=Array(NK).fill(0.1);this.pT=0.15;this.pG=0.25;this.pS=0.1;}
+  upd(sk,c){
+    const pl=this.pL[sk];
+    let pLg;
+    if(c){const n=pl*(1-this.pS),d=n+(1-pl)*this.pG;pLg=d>0?n/d:pl;}
+    else{const n=pl*this.pS,d=n+(1-pl)*(1-this.pG);pLg=d>0?n/d:pl;}
+    this.pL[sk]=Math.min(0.99,pLg+(1-pLg)*this.pT);
+    return this.pL.slice();
+  }
+  getProbs(){return this.pL.slice();}
+  reset(){this.pL=Array(NK).fill(0.1);}
+}
+
+/* ─── RECOMMENDATION ─── */
+function zpd(m){return 4*m*(1-m);}
+const PREREQ_THRESHOLD=0.45;
+function prereqIds(sk){return EDGES.filter(e=>e.t===sk).map(e=>e.s);}
+function unlockIds(sk){return EDGES.filter(e=>e.s===sk).map(e=>e.t);}
+function prereqRdy(sk,ks){
+  const prereqs=prereqIds(sk);
+  if(!prereqs.length)return 1;
+  return prereqs.filter(p=>ks[p]>=PREREQ_THRESHOLD).length/prereqs.length;
+}
+function prereqMin(sk,ks){
+  const prereqs=prereqIds(sk);
+  if(!prereqs.length)return 1;
+  return Math.min(...prereqs.map(p=>ks[p]));
+}
+function resolveGraphActionSkill(targetSk,ks,seen=new Set()){
+  // Nếu một kỹ năng yếu đang bị chặn bởi tiên quyết chưa vững, hệ thống đề xuất
+  // học tiên quyết yếu nhất trước. Cách này vẫn ưu tiên điểm yếu nhất nhưng không
+  // phá Knowledge Graph prerequisite.
+  if(seen.has(targetSk))return targetSk;
+  seen.add(targetSk);
+  const blockers=prereqIds(targetSk).filter(p=>ks[p]<PREREQ_THRESHOLD);
+  if(!blockers.length)return targetSk;
+  blockers.sort((a,b)=>ks[a]-ks[b] || PR[b]-PR[a]);
+  return resolveGraphActionSkill(blockers[0],ks,seen);
+}
+function recommendationReason(actionId,targetId,ks){
+  if(actionId!==targetId){
+    return `Củng cố tiên quyết cho ${SKILLS[targetId].name}`;
+  }
+  const outs=unlockIds(actionId).filter(t=>ks[t]<0.7).length;
+  if(outs>0)return `Mở khóa ${outs} kỹ năng phía sau`;
+  return ks[actionId]<0.4?'Yếu nhất, cần ôn trước':'Trong vùng luyện tập phù hợp';
+}
+function recommend(ks,n=5){
+  const prMin=Math.min(...PR),prMax=Math.max(...PR);
+  const byWeakness=[...SKILLS].sort((a,b)=>ks[a.id]-ks[b.id] || PR[b.id]-PR[a.id]);
+  const map=new Map();
+  byWeakness.forEach(target=>{
+    const actionId=resolveGraphActionSkill(target.id,ks);
+    const m=ks[actionId];
+    const z=zpd(m),r=prereqRdy(actionId,ks);
+    const prN=(PR[actionId]-prMin)/(prMax-prMin+1e-9);
+    const weakness=1-m;
+    const unlockWeak=unlockIds(actionId).reduce((acc,t)=>acc+Math.max(0,0.7-ks[t]),0);
+    const score=0.62*weakness+0.18*r+0.10*z+0.06*prN+0.04*unlockWeak;
+    const old=map.get(actionId);
+    if(!old||score>old.score){
+      map.set(actionId,{...SKILLS[actionId],m,z,r,prN,score,targetId:target.id,reason:recommendationReason(actionId,target.id,ks)});
+    }
+  });
+  return [...map.values()]
+    .sort((a,b)=>b.score-a.score || a.m-b.m || b.prN-a.prN)
+    .slice(0,n);
+}
+
+/* ─── PAGERANK (static) ─── */
+const PR=[0.14,0.11,0.10,0.09,0.12,0.10,0.08,0.09,0.08,0.07,0.07,0.05];
+
+/* ─── APP STATE ─── */
+let curStu=0,dkt=new DKT(),bkt=new BKT();
+let ks=[...STUDENTS[0].initial],bktKs=[...STUDENTS[0].initial];
+let history=[],charts={},curEx=[],answeredIds=new Set(),refreshTick=0;
+
+/* ─── HELPERS ─── */
+function mastColor(m){return m>=0.7?'#10b981':m>=0.4?'#f59e0b':'#ef4444';}
+function mastGrad(m){return m>=0.7?'linear-gradient(90deg,#10b981,#14b8a6)':m>=0.4?'linear-gradient(90deg,#f59e0b,#fb923c)':'linear-gradient(90deg,#ef4444,#f43f5e)';}
+function tag(m,skId){
+  if(m>=0.75)return['tag-m','Thành thạo'];
+  if(m>=0.4)return['tag-zpd','ZPD'];
+  // Dùng trực tiếp id kỹ năng. Trước đây findIndex(s=>s.m===m) luôn -1
+  // vì SKILLS không có thuộc tính m, làm tag 'Cần nền tảng' không bao giờ hiện đúng.
+  const rdy=Number.isInteger(skId)?prereqRdy(skId,ks):1;
+  return rdy<0.5?['tag-f','Cần nền tảng']:['tag-n','Cần ôn'];
+}
+
+/* ─── RENDER SKILL BARS ─── */
+function renderBars(containerId,sorted=true){
+  const el=document.getElementById(containerId);if(!el)return;
+  const data=sorted?[...SKILLS].sort((a,b)=>ks[b.id]-ks[a.id]):SKILLS;
+  el.innerHTML=data.map(s=>{
+    const m=ks[s.id],pct=Math.round(m*100);
+    return`<div class="skill-row">
+      <div class="sk-name">${s.name}</div>
+      <div class="sk-track"><div class="sk-fill" style="width:${pct}%;background:${mastGrad(m)}"></div></div>
+      <div class="sk-pct" style="color:${mastColor(m)}">${pct}%</div>
+    </div>`;
+  }).join('');
+}
+
+/* ─── RENDER RECS ─── */
+function renderRecs(containerId,n=5){
+  const el=document.getElementById(containerId);if(!el)return;
+  const recs=recommend(ks,n);
+  const cols=['#3b82f6','#8b5cf6','#14b8a6','#f59e0b','#ec4899'];
+  el.innerHTML=recs.map((r,i)=>{
+    const [tc,tl]=tag(r.m,r.id);
+    return`<div class="rec" onclick="goTab('practice')">
+      <div class="rec-num" style="background:${cols[i]}22;color:${cols[i]}">${i+1}</div>
+      <div class="rec-body">
+        <div class="rec-name">${r.name}</div>
+        <div class="rec-mini">
+          <span class="rec-m" style="color:${mastColor(r.m)}">Mastery ${Math.round(r.m*100)}%</span>
+          <span class="rec-m" style="color:var(--t3)">· Sẵn sàng KG ${Math.round(r.r*100)}%</span>
+        </div>
+        <div class="rec-m" style="color:var(--t3);margin-top:3px">${r.reason}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="rec-score" style="color:${cols[i]}">${r.score.toFixed(2)}</div>
+        <span class="tag ${tc}">${tl}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ─── UPDATE STATS ─── */
+function updateStats(){
+  const total=history.length;
+  const correct=history.filter(h=>h.correct).length;
+  document.getElementById('s-total').textContent=total;
+  document.getElementById('s-acc').textContent=total?Math.round(correct/total*100)+'%':'—';
+  document.getElementById('s-acc-sub').textContent=total?`${correct}/${total} câu`:'câu trả lời';
+  document.getElementById('s-mastered').textContent=ks.filter(m=>m>=0.8).length;
+  document.getElementById('s-needwork').textContent=ks.filter(m=>m<0.4).length;
+}
+
+/* ─── UPDATE GATE DISPLAY ─── */
+function updateGates(g){
+  const vals=[
+    {id:'g-f',bar:'g-f',v:g.f},
+    {id:'g-i',bar:'g-i',v:g.i},
+    {id:'g-c',bar:'g-c',v:(g.ct+1)/2},
+    {id:'g-o',bar:'g-o',v:g.o},
+  ];
+  vals.forEach(({id,bar,v})=>{
+    document.getElementById(id+'-v').textContent=v.toFixed(2);
+    document.getElementById(id).style.width=(v*100)+'%';
+  });
+  // Hidden state
+  const h=dkt.getH();
+  const el=document.getElementById('hs-display');
+  if(el) el.innerHTML=h.map(v=>{
+    const abs=Math.abs(v),col=v>0?`rgba(59,130,246,${Math.min(1,abs*3)})`:`rgba(239,68,68,${Math.min(1,abs*3)})`;
+    return`<div class="hs-cell" style="background:${col}" title="${v.toFixed(3)}"></div>`;
+  }).join('');
+}
+
+/* ─── MAIN UPDATE ─── */
+function updateAll(){
+  updateStats();
+  renderBars('db-skill-bars');
+  renderRecs('db-recs');
+  renderRecs('rec-list');
+  if(charts['c-learning'])updateLearningChart();
+  if(charts['c-dist'])updateDistChart();
+  if(charts['c-dkt-compare'])updateDKTChart();
+  if(document.getElementById('tab-analytics')?.classList.contains('active'))buildAnalytics();
+  if(document.getElementById('tab-kg').classList.contains('active'))buildKG();
+}
+
+
+function clamp01(v){return Math.max(0.02,Math.min(0.99,v));}
+function diffWeight(diff){return diff==='easy'?0.85:diff==='hard'?1.15:1;}
+function realLearningUpdate(prev,sk,correct,diff='medium'){
+  const next=prev.slice();
+  const w=diffWeight(diff);
+  const m=prev[sk];
+
+  // Công thức học thực tế cho demo: cập nhật mastery theo câu trả lời,
+  // không dùng output LSTM random chưa train làm knowledge state.
+  if(correct){
+    next[sk]=clamp01(m+(0.16*w)*(1-m));
+  }else{
+    next[sk]=clamp01(m-(0.13*w)*m);
+  }
+
+  // Nếu làm đúng kỹ năng nâng cao, củng cố nhẹ các tiên quyết liên quan.
+  EDGES.filter(e=>e.t===sk).forEach(e=>{
+    if(correct) next[e.s]=clamp01(next[e.s]+0.035*(1-next[e.s]));
+    else if(next[e.s]<0.5) next[e.s]=clamp01(next[e.s]-0.015*next[e.s]);
+  });
+
+  // Lan truyền nhỏ sang các kỹ năng được mở khóa, có xét độ sẵn sàng tiên quyết.
+  EDGES.filter(e=>e.s===sk).forEach(e=>{
+    const r=prereqRdy(e.t,next);
+    if(correct && next[sk]>=0.5) next[e.t]=clamp01(next[e.t]+0.025*r*(1-next[e.t]));
+    if(!correct) next[e.t]=clamp01(next[e.t]-0.01*(1-r)*next[e.t]);
+  });
+
+  return next;
+}
+
+/* ─── RECORD ANSWER ─── */
+function recordAnswer(sk,correct,diff='medium'){
+  // LSTM vẫn chạy để minh họa gates/hidden state, nhưng không dùng output random làm mastery.
+  dkt.step(sk,correct);
+  const bktOut=bkt.upd(sk,correct);
+  ks=realLearningUpdate(ks,sk,correct,diff);
+  bktKs=bktOut;
+  history.push({sk,correct,dkt:[...ks],bkt:[...bktKs],ts:Date.now(),diff});
+  updateGates(dkt.gates());
+  updateAll();
+}
+
+/* ─── SWITCH STUDENT ─── */
+function switchStudent(id){
+  curStu=id;dkt=new DKT();bkt=new BKT();
+  ks=[...STUDENTS[id].initial];bktKs=[...STUDENTS[id].initial];
+  history=[];answeredIds=new Set();refreshTick=0;
+  document.querySelectorAll('.stu-pill').forEach((b,i)=>b.classList.toggle('active',i===id));
+  updateAll();
+  if(document.getElementById('tab-practice').classList.contains('active'))buildExercises();
+  if(document.getElementById('tab-analytics').classList.contains('active'))buildAnalytics();
+  if(document.getElementById('tab-kg').classList.contains('active'))buildKG();
+}
+
+/* ─── CHART HELPERS ─── */
+const CC={
+  a:'#3b82f6',a2:'#6366f1',teal:'#14b8a6',green:'#10b981',
+  yellow:'#f59e0b',red:'#ef4444',pink:'#ec4899',purple:'#8b5cf6',
+  t2:'rgba(136,153,187,.7)',t3:'rgba(74,88,120,.5)',border:'rgba(30,45,69,.8)',
+};
+function mkChart(id,type,data,opts={}){
+  const cv=document.getElementById(id);if(!cv)return null;
+  if(charts[id]){charts[id].destroy();}
+  charts[id]=new Chart(cv.getContext('2d'),{type,data,options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{labels:{color:'#8899bb',font:{size:11}}},tooltip:{backgroundColor:'#111827',borderColor:'#1e2d45',borderWidth:1,titleColor:'#f0f4ff',bodyColor:'#8899bb'}},
+    scales:type!=='pie'&&type!=='radar'?{
+      x:{grid:{color:CC.border},ticks:{color:CC.t2,font:{size:10}}},
+      y:{grid:{color:CC.border},ticks:{color:CC.t2,font:{size:10}}},
+    }:undefined,
+    ...opts
+  }});
+  return charts[id];
+}
+
+/* ─── LEARNING CHART ─── */
+function buildLearningChart(){
+  const labels=Array.from({length:20},(_,i)=>`t${i+1}`);
+  const skillIdx=3;
+  const dktSim=labels.map((_,i)=>{
+    const base=STUDENTS[curStu].initial[skillIdx];
+    return Math.min(0.99,base+i*0.012+Math.sin(i)*0.01);
+  });
+  const bktSim=labels.map((_,i)=>{
+    const base=STUDENTS[curStu].initial[skillIdx];
+    return Math.min(0.99,base+i*0.008+Math.cos(i)*0.008);
+  });
+  mkChart('c-learning','line',{
+    labels,datasets:[
+      {label:'DKT-LSTM',data:dktSim,borderColor:CC.a,backgroundColor:'rgba(59,130,246,.08)',tension:.4,fill:true,pointRadius:3,borderWidth:2.5},
+      {label:'BKT',data:bktSim,borderColor:CC.yellow,backgroundColor:'rgba(245,158,11,.05)',tension:.4,fill:true,pointRadius:2,borderWidth:1.5,borderDash:[4,3]},
+    ]
+  });
+}
+function updateLearningChart(){buildLearningChart();}
+
+/* ─── DIST CHART ─── */
+function buildDistChart(){
+  const low=ks.filter(m=>m<0.4).length;
+  const mid=ks.filter(m=>m>=0.4&&m<0.7).length;
+  const hi=ks.filter(m=>m>=0.7).length;
+  mkChart('c-dist','doughnut',{
+    labels:['< 40%','40–70%','> 70%'],
+    datasets:[{data:[low,mid,hi],backgroundColor:['rgba(239,68,68,.7)','rgba(245,158,11,.7)','rgba(16,185,129,.7)'],borderColor:['#ef4444','#f59e0b','#10b981'],borderWidth:2,hoverOffset:6}]
+  },{plugins:{legend:{position:'right',labels:{color:'#8899bb',font:{size:11},padding:12}}}});
+}
+
+/* ─── DKT COMPARE CHART ─── */
+function buildDKTChart(){
+  mkChart('c-dkt-compare','bar',{
+    labels:SKILLS.map(s=>s.name.split(' ')[0]),
+    datasets:[
+      {label:'DKT',data:ks,backgroundColor:SKILLS.map(s=>s.color+'88'),borderColor:SKILLS.map(s=>s.color),borderWidth:1.5,borderRadius:5},
+      {label:'BKT',data:bktKs,backgroundColor:'rgba(245,158,11,.2)',borderColor:'rgba(245,158,11,.6)',borderWidth:1.5,borderRadius:5,type:'bar'},
+    ]
+  },{scales:{y:{min:0,max:1,ticks:{callback:v=>(v*100)+'%'}}}});
+}
+function updateDKTChart(){
+  if(!charts['c-dkt-compare'])return;
+  charts['c-dkt-compare'].data.datasets[0].data=ks;
+  charts['c-dkt-compare'].data.datasets[1].data=bktKs;
+  charts['c-dkt-compare'].update('none');
+}
+
+/* ─── CORRELATION CHART ─── */
+function buildCorrChart(){
+  const n=NK;const data=[];
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const v=i===j?1:EDGES.some(e=>(e.s===i&&e.t===j)||(e.s===j&&e.t===i))?0.6+Math.random()*0.3:0.1+Math.random()*0.3;
+    data.push({x:j,y:i,v});
+  }
+  mkChart('c-corr','scatter',{
+    datasets:[{data:data.map(d=>({x:d.x,y:d.y,r:2})),backgroundColor:data.map(d=>{const c=Math.round(d.v*255);return`rgba(${59+c/2},${130-c/4},${246-c},0.8)`;}),pointStyle:'rect',pointRadius:data.map(d=>d.v*10)}]
+  },{plugins:{legend:{display:false}},scales:{x:{min:-0.5,max:11.5,ticks:{callback:i=>SKILLS[Math.round(i)]?.name.split(' ')[0]||''}},y:{min:-0.5,max:11.5,ticks:{callback:i=>SKILLS[Math.round(i)]?.name.split(' ')[0]||''}}}});
+}
+
+/* ─── ANALYTICS CHARTS ─── */
+function buildAnalytics(){
+  // Progress chart — dùng dữ liệu thật sau mỗi lần trả lời.
+  // Điểm đầu là trạng thái ban đầu, sau đó mỗi điểm là Avg Knowledge State sau một câu.
+  const initialAvg=STUDENTS[curStu].initial.reduce((s,v)=>s+v,0)/NK;
+  const prog=[initialAvg,...history.map(h=>h.dkt.reduce((s,v)=>s+v,0)/NK)];
+  mkChart('c-progress','line',{
+    labels:prog.map((_,i)=>i===0?'Ban đầu':`Câu ${i}`),
+    datasets:[{
+      label:'Avg Knowledge State',
+      data:prog,
+      borderColor:CC.a,
+      backgroundColor:'rgba(59,130,246,.1)',
+      tension:.25,
+      fill:true,
+      borderWidth:2.5,
+      pointRadius:4
+    }]
+  },{
+    scales:{
+      y:{min:0,max:1,ticks:{callback:v=>Math.round(v*100)+'%'}},
+      x:{ticks:{color:CC.t2,font:{size:10},maxRotation:0,autoSkip:true}}
+    }
+  });
+
+  // Radar
+  mkChart('c-radar','radar',{
+    labels:SKILLS.map(s=>s.name.split(' ')[0]),
+    datasets:[
+      {label:'Hiện tại',data:ks,borderColor:CC.a,backgroundColor:'rgba(59,130,246,.12)',pointBackgroundColor:CC.a,borderWidth:2},
+      {label:'Mục tiêu',data:Array(NK).fill(0.85),borderColor:'rgba(255,255,255,.15)',backgroundColor:'rgba(255,255,255,.03)',borderDash:[4,3],borderWidth:1},
+    ]
+  },{scales:{r:{min:0,max:1,grid:{color:CC.border},angleLines:{color:CC.border},ticks:{backdropColor:'transparent',color:CC.t2,font:{size:9},callback:v=>Math.round(v*100)+'%'}}}});
+
+  // Difficulty pie
+  const cnt={easy:0,medium:0,hard:0};
+  history.forEach(h=>{if(h.diff)cnt[h.diff]++;});
+  mkChart('c-diff','pie',{
+    labels:['Dễ','Trung bình','Khó'],
+    datasets:[{data:[cnt.easy||2,cnt.medium||3,cnt.hard||1],backgroundColor:['rgba(16,185,129,.7)','rgba(245,158,11,.7)','rgba(239,68,68,.7)'],borderWidth:0}]
+  },{plugins:{legend:{position:'right',labels:{color:'#8899bb',font:{size:11}}}}});
+
+  // Skill accuracy
+  const accData=SKILLS.map(s=>{
+    const h=history.filter(h=>h.sk===s.id);
+    return h.length?h.filter(h=>h.correct).length/h.length:STUDENTS[curStu].initial[s.id];
+  });
+  mkChart('c-sk-acc','bar',{
+    labels:SKILLS.map(s=>s.name.split(' ')[0]),
+    datasets:[{label:'Accuracy',data:accData,backgroundColor:SKILLS.map(s=>s.color+'99'),borderColor:SKILLS.map(s=>s.color),borderWidth:1.5,borderRadius:4}]
+  },{scales:{y:{min:0,max:1,ticks:{callback:v=>Math.round(v*100)+'%'}}}});
+
+  // Leaderboard — học sinh hiện tại dùng Knowledge State đã cập nhật,
+  // các học sinh khác dùng baseline ban đầu để demo rank thay đổi ngay trong phiên.
+  const lb=document.getElementById('leaderboard');
+  if(lb){
+    const scoreOf=(s)=>{
+      const arr=s.id===curStu?ks:s.initial;
+      const avg=arr.reduce((acc,v)=>acc+v,0)/NK;
+      const accBonus=history.length&&s.id===curStu
+        ? (history.filter(h=>h.correct).length/history.length)*0.04
+        : 0;
+      return Math.min(0.99,avg+accBonus);
+    };
+    const sorted=[...STUDENTS].map(s=>({...s,score:scoreOf(s)})).sort((a,b)=>b.score-a.score);
+    const medals=['🥇','🥈','🥉'];
+    lb.innerHTML=sorted.map((s,i)=>{
+      const avg=Math.round(s.score*100);
+      const isCur=s.id===curStu;
+      const correct=history.filter(h=>h.correct).length;
+      const extra=isCur?`<div style="font-size:.66rem;color:var(--t3);margin-top:2px">Phiên này: ${correct}/${history.length} câu đúng</div>`:'';
+      return`<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(30,45,69,.6);${isCur?'color:#3b82f6;font-weight:700':''}">
+        <span style="font-size:1rem">${medals[i]||`${i+1}.`}</span>
+        <span style="flex:1;font-size:.78rem">${s.name}${extra}</span>
+        <span style="font-family:var(--mono);font-size:.8rem">${avg}%</span>
+      </div>`;
+    }).join('');
+  }
+}
+
+/* ─── KNOWLEDGE GRAPH ─── */
+function buildKG(){
+  const container=document.getElementById('kg-wrap');
+  const svgEl=document.getElementById('kg-svg');
+  if(!container||!svgEl)return;
+  const W=container.clientWidth||700,H=460;
+
+  const svg=d3.select('#kg-svg').attr('viewBox',`0 0 ${W} ${H}`);
+  svg.selectAll('*').remove();
+
+  // Defs (arrowhead)
+  svg.append('defs').append('marker')
+    .attr('id','arr').attr('viewBox','0 -4 8 8').attr('refX',18).attr('refY',0)
+    .attr('markerWidth',6).attr('markerHeight',6).attr('orient','auto')
+    .append('path').attr('d','M0,-4L8,0L0,4').attr('fill','rgba(255,255,255,.2)');
+
+  const nodes=SKILLS.map(s=>({...s,m:ks[s.id]}));
+  const links=EDGES.map(e=>({source:e.s,target:e.t}));
+
+  const sim=d3.forceSimulation(nodes)
+    .force('link',d3.forceLink(links).id(d=>d.id).distance(100).strength(0.5))
+    .force('charge',d3.forceManyBody().strength(-280))
+    .force('center',d3.forceCenter(W/2,H/2))
+    .force('collision',d3.forceCollide(36));
+
+  const link=svg.append('g').selectAll('line').data(links).join('line')
+    .attr('class','kg-link').attr('marker-end','url(#arr)');
+
+  const node=svg.append('g').selectAll('g').data(nodes).join('g')
+    .attr('class','kg-node').call(
+      d3.drag()
+        .on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.3).restart();d.fx=d.x;d.fy=d.y;})
+        .on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y;})
+        .on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;})
+    );
+
+  const pr=PR;const prMin=Math.min(...pr),prMax=Math.max(...pr);
+
+  node.append('circle')
+    .attr('r',d=>16+(pr[d.id]-prMin)/(prMax-prMin+1e-9)*10)
+    .attr('fill',d=>mastColor(d.m)+'cc')
+    .attr('stroke',d=>mastColor(d.m))
+    .attr('stroke-width',2);
+
+  node.append('text')
+    .attr('text-anchor','middle').attr('dy','0.35em')
+    .attr('font-size',9).attr('fill','white').attr('font-weight',700)
+    .text(d=>d.name.split(' ')[0]);
+
+  node.append('text')
+    .attr('text-anchor','middle').attr('dy','2.2em')
+    .attr('font-size',8).attr('fill','rgba(255,255,255,.5)')
+    .text(d=>Math.round(d.m*100)+'%');
+
+  // Tooltip
+  const tip=document.getElementById('kg-tip');
+  node.on('mouseover',(e,d)=>{
+    const inD=EDGES.filter(ed=>ed.t===d.id).length;
+    const outD=EDGES.filter(ed=>ed.s===d.id).length;
+    tip.innerHTML=`<b style="color:${mastColor(d.m)}">${d.name}</b><br>
+      Mastery: <b style="color:${mastColor(d.m)}">${Math.round(d.m*100)}%</b><br>
+      PageRank: <b style="color:var(--a)">${pr[d.id].toFixed(3)}</b><br>
+      In: ${inD} · Out: ${outD}`;
+    tip.style.opacity='1';
+    tip.style.left=(e.offsetX+16)+'px';
+    tip.style.top=(e.offsetY-10)+'px';
+    showKGDetail(d);
+  }).on('mouseleave',()=>{tip.style.opacity='0';});
+
+  sim.on('tick',()=>{
+    link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+      .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+    node.attr('transform',d=>`translate(${d.x},${d.y})`);
+  });
+
+  // PageRank list
+  const prEl=document.getElementById('kg-pr');
+  if(prEl){
+    const sorted=[...SKILLS].map((s,i)=>({...s,pr:pr[i]})).sort((a,b)=>b.pr-a.pr).slice(0,5);
+    prEl.innerHTML=sorted.map((s,i)=>`
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div style="width:5px;height:5px;border-radius:50%;background:${s.color};flex-shrink:0"></div>
+        <div style="font-size:.75rem;color:var(--t2);flex:1">${s.name}</div>
+        <div style="font-size:.73rem;font-family:var(--mono);color:var(--a)">${s.pr.toFixed(3)}</div>
+      </div>`).join('');
+  }
+
+  // Stats
+  const stEl=document.getElementById('kg-stats');
+  if(stEl) stEl.innerHTML=`
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Nodes</span><span style="font-family:var(--mono);color:var(--a)">${NK}</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Edges</span><span style="font-family:var(--mono);color:var(--a)">${EDGES.length}</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--t3)">Density</span><span style="font-family:var(--mono);color:var(--a)">${(EDGES.length/(NK*(NK-1))).toFixed(3)}</span></div>`;
+}
+
+function showKGDetail(d){
+  const el=document.getElementById('kg-detail');if(!el)return;
+  const prereqs=EDGES.filter(e=>e.t===d.id).map(e=>SKILLS[e.s].name);
+  const unlocks=EDGES.filter(e=>e.s===d.id).map(e=>SKILLS[e.t].name);
+  el.innerHTML=`
+    <div style="font-weight:700;color:${mastColor(d.m)};margin-bottom:8px">${d.name}</div>
+    <div style="display:flex;flex-direction:column;gap:4px;font-size:.75rem">
+      <div style="color:var(--t3)">Mastery: <b style="color:${mastColor(d.m)}">${Math.round(d.m*100)}%</b></div>
+      <div style="color:var(--t3)">Level: <b style="color:var(--t2)">${d.level}</b></div>
+      ${prereqs.length?`<div style="color:var(--t3);margin-top:4px">Tiên quyết:<br>${prereqs.map(p=>`<span style="color:var(--a2)">• ${p}</span>`).join('<br>')}</div>`:''}
+      ${unlocks.length?`<div style="color:var(--t3);margin-top:4px">Mở khóa:<br>${unlocks.map(p=>`<span style="color:var(--teal)">• ${p}</span>`).join('<br>')}</div>`:''}
+    </div>`;
+}
+
+/* ─── EXERCISES ─── */
+
+
+function hashStr(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function seededKey(str){return hashStr(`${curStu}|${history.length}|${refreshTick}|${str}`);}
+function shuffledOptionPairs(ex){
+  const seed=seededKey(ex.id);
+  return ex.opts.map((text,idx)=>({text,idx,key:hashStr(seed+'-'+idx)})).sort((a,b)=>a.key-b.key);
+}
+
+function desiredDiffForMastery(m){return m<0.4?'easy':m<0.7?'medium':'hard';}
+function diffRank(d){return d==='easy'?0:d==='medium'?1:2;}
+function fillSkillOptions(){
+  const sel=document.getElementById('filter-sk');
+  if(sel&&sel.options.length<=1){
+    SKILLS.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;sel.appendChild(o);});
+  }
+}
+function rankedExercisesForSkill(skId,allowAnswered=false){
+  const desired=desiredDiffForMastery(ks[skId]);
+  const currentIds=new Set(curEx.map(e=>e.id));
+  let pool=EXERCISES.filter(e=>e.sk===skId&&(allowAnswered||!answeredIds.has(e.id)));
+  if(!pool.length&&!allowAnswered)pool=EXERCISES.filter(e=>e.sk===skId);
+  return pool.slice().sort((a,b)=>{
+    const da=Math.abs(diffRank(a.diff)-diffRank(desired));
+    const db=Math.abs(diffRank(b.diff)-diffRank(desired));
+    const ca=currentIds.has(a.id)?1:0, cb=currentIds.has(b.id)?1:0;
+    return da-db || ca-cb || seededKey(a.id)-seededKey(b.id);
+  });
+}
+function pickExercisesForSkill(skId,count=4){
+  const out=[];
+  for(const ex of rankedExercisesForSkill(skId,false)){
+    if(!out.find(x=>x.id===ex.id))out.push(ex);
+    if(out.length>=count)break;
+  }
+  if(out.length<count){
+    for(const ex of rankedExercisesForSkill(skId,true)){
+      if(!out.find(x=>x.id===ex.id))out.push(ex);
+      if(out.length>=count)break;
+    }
+  }
+  return out;
+}
+
+function buildExercises(){
+  fillSkillOptions();
+  const sel=document.getElementById('filter-sk');
+  const selected=sel?sel.value:'';
+  curEx=[];
+
+  // Khi người dùng chọn một kỹ năng, Practice trở thành chế độ luyện chuyên sâu.
+  // Làm mới chỉ xoay câu hỏi trong kỹ năng đó, không tự nhảy sang kỹ năng khác.
+  if(selected!==''){
+    curEx=pickExercisesForSkill(Number(selected),4);
+    renderExercises();
+    return;
+  }
+
+  // Chưa chọn kỹ năng: hệ thống lấy các kỹ năng yếu nhất theo DKT Output,
+  // nhưng nếu kỹ năng đó bị chặn bởi tiên quyết trong Knowledge Graph thì đề xuất
+  // bài ở kỹ năng tiên quyết yếu nhất trước.
+  const recs=recommend(ks,NK);
+  const usedSk=new Set();
+  recs.forEach(r=>{
+    if(curEx.length>=4)return;
+    if(usedSk.has(r.id))return;
+    const exs=pickExercisesForSkill(r.id,1);
+    if(exs.length){curEx.push(exs[0]);usedSk.add(r.id);}
+  });
+  if(curEx.length<4){
+    const fallback=[...SKILLS].sort((a,b)=>ks[a.id]-ks[b.id]);
+    for(const s of fallback){
+      if(curEx.length>=4)break;
+      const exs=pickExercisesForSkill(s.id,1);
+      const ex=exs.find(e=>!curEx.find(c=>c.id===e.id));
+      if(ex)curEx.push(ex);
+    }
+  }
+  renderExercises();
+}
+function refreshEx(){refreshTick++;buildExercises();}
+function filterEx(){refreshTick++;buildExercises();}
+function renderExercises(){
+  const el=document.getElementById('ex-area');if(!el)return;
+  const diffMap={easy:'diff-easy',medium:'diff-medium',hard:'diff-hard'};
+  const diffLabel={easy:'Dễ',medium:'Trung bình',hard:'Khó'};
+  el.innerHTML=curEx.map(ex=>`
+    <div class="ex-card${answeredIds.has(ex.id)?' ok':''}" id="ec-${ex.id}">
+      <div class="ex-meta">
+        <span class="ex-skill-tag">${SKILLS[ex.sk].name}</span>
+        <span class="diff-tag ${diffMap[ex.diff]}">${diffLabel[ex.diff]}</span>
+      </div>
+      <div class="ex-q">${ex.q}</div>
+      <div class="opts">
+        ${shuffledOptionPairs(ex).map((p,i)=>`<button class="opt" id="opt-${ex.id}-${i}" data-orig="${p.idx}" onclick="answer('${ex.id}',${p.idx})">${p.text}</button>`).join('')}
+      </div>
+      <div class="ex-fb" id="fb-${ex.id}"></div>
+    </div>`).join('');
+}
+function answer(exId,chosen){
+  const ex=EXERCISES.find(e=>e.id===exId);if(!ex||answeredIds.has(exId))return;
+  answeredIds.add(exId);
+  const correct=chosen===ex.ans;
+  const card=document.getElementById('ec-'+exId);
+  if(card){card.classList.toggle('ok',correct);card.classList.toggle('bad',!correct);}
+  const cardEl=document.getElementById('ec-'+exId);
+  if(cardEl){
+    cardEl.querySelectorAll('.opt').forEach(btn=>{
+      const orig=Number(btn.dataset.orig);
+      if(orig===ex.ans)btn.classList.add('opt-ok');
+      else if(orig===chosen&&!correct)btn.classList.add('opt-bad');
+      btn.disabled=true;
+    });
+  }
+  const fb=document.getElementById('fb-'+exId);
+  if(fb){fb.className=`ex-fb show ${correct?'ok':'bad'}`;fb.textContent=correct?'✓ Chính xác! '+ex.exp:'✗ Sai. '+ex.exp;}
+  recordAnswer(ex.sk,correct,ex.diff);
+  addHist(SKILLS[ex.sk].name,correct);
+}
+function addHist(name,correct){
+  const el=document.getElementById('hist-log');if(!el)return;
+  const div=document.createElement('div');
+  div.className='hist-item';
+  div.innerHTML=`<div class="hist-dot" style="background:${correct?'var(--green)':'var(--red)'}"></div>
+    <div style="flex:1;color:var(--t2)">${name}</div>
+    <div style="font-size:.72rem;font-weight:700;color:${correct?'var(--green)':'var(--red)'}">${correct?'Đúng':'Sai'}</div>`;
+  el.prepend(div);
+}
+
+/* ─── TABS ─── */
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>goTab(t.dataset.tab));
+});
+function goTab(id){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===id));
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='tab-'+id));
+  setTimeout(()=>{
+    if(id==='dashboard'){buildLearningChart();buildDistChart();}
+    if(id==='dkt'){buildDKTChart();buildCorrChart();}
+    if(id==='kg'){buildKG();}
+    if(id==='practice'){buildExercises();}
+    if(id==='analytics'){buildAnalytics();}
+  },60);
+}
+
+/* ─── INIT ─── */
+window.addEventListener('load',()=>{
+  // Student pills
+  const sw=document.getElementById('stuSwitcher');
+  STUDENTS.forEach((s,i)=>{
+    const btn=document.createElement('button');
+    btn.className='stu-pill'+(i===0?' active':'');
+    btn.textContent=s.name;
+    btn.onclick=()=>switchStudent(i);
+    sw.appendChild(btn);
+  });
+
+  // Filter select for practice
+  const sel=document.getElementById('filter-sk');
+  if(sel&&sel.options.length<=1){
+    SKILLS.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;sel.appendChild(o);});
+  }
+
+  updateAll();
+  setTimeout(()=>{buildLearningChart();buildDistChart();},100);
+
+  // Init hidden state display
+  const el=document.getElementById('hs-display');
+  if(el)el.innerHTML=Array(32).fill('<div class="hs-cell" style="background:rgba(255,255,255,.04)"></div>').join('');
+});
+</script>
+</body>
+</html>
